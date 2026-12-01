@@ -1,4 +1,4 @@
-miracle-wm (0.10.1-local) UNRELEASED; urgency=medium
+miracle-wm (0.12.0-local) UNRELEASED; urgency=medium
   * Release version 0.8.3
   * Recent changes:
   * * Update to v0.8.3
@@ -76,8 +76,26 @@ miracle-wm (0.10.1-local) UNRELEASED; urgency=medium
   * * task: version bump
   * * bugfix: pinned, floating windows should not crash on close (#929)
   * * task: update session per next Mir version breakages (#928)
+  * Release version 0.12.0
+  * Recent changes:
+  * * task: bump to version 0.12.0 (#993)
+  * * ci: pin python version to make wiki publish work again (#998)
+  * * feature: stretching windows to their next resize to (hopefully)
+    make them smoother (#995)
+  * Release version 0.12.0
+  * Recent changes:
+  * * task: bump to version 0.12.0 (#993)
+  * * ci: pin python version to make wiki publish work again (#998)
+  * * feature: stretching windows to their next resize to (hopefully)
+    make them smoother (#995)
+  * Release version 0.12.0
+  * Recent changes:
+  * * task: bump to version 0.12.0 (#993)
+  * * ci: pin python version to make wiki publish work again (#998)
+  * * feature: stretching windows to their next resize to (hopefully)
+    make them smoother (#995)
 
- -- Matthew Kosarek <matthew@matthewkosarek.xyz>  Tue, 30 Jun 2026 07:42:27 -0400
+ -- Matthew Kosarek <matthew@matthewkosarek.xyz>  Tue, 01 Dec 2026 10:41:44 -0500
 
 miracle-wm (0.8.2-local) UNRELEASED; urgency=medium
   * Release version 0.8.2
