@@ -19,6 +19,8 @@ along with this program.  If not, see <http://www.gnu.org/licenses/>.
 #define MIRACLE_WM_SAMPLER_REGISTRY_H
 
 #include <cstdint>
+#include <filesystem>
+#include <memory>
 #include <mutex>
 #include <optional>
 #include <string>
@@ -27,52 +29,33 @@ along with this program.  If not, see <http://www.gnu.org/licenses/>.
 namespace miracle
 {
 
-struct SamplerRegistry
+class Config;
+
+class SamplerRegistry
 {
-    struct Entry
+public:
+    struct ScreenShaderState
     {
-        uint8_t id;
-        std::vector<std::string> passes;
-        /// The plugin that registered this shader, if any. Shaders registered
-        /// without an owner (e.g. from tests or built-in code) have no handle
-        /// and are never removed by a plugin unload.
-        std::optional<uint32_t> plugin_handle;
+        std::optional<std::vector<std::string>> passes;
+        uint64_t generation;
     };
 
-    /// A registered per-window geometry shader. Unlike fragment shaders these
-    /// are single-source: the geometry stage runs once between the host's
-    /// vertex and fragment stages. `source` is a complete GLSL ES 3.20
-    /// geometry shader.
-    struct GeometryEntry
-    {
-        uint8_t id;
-        std::string source;
-        std::optional<uint32_t> plugin_handle;
-    };
+    explicit SamplerRegistry(std::shared_ptr<Config> config);
 
-    // TODO: This relies on non-local knowledge that Mir internally never
-    //  claims identifiers above 1.
-    uint8_t id = 5;
-    std::vector<Entry> entries;
-    /// Geometry-shader registrations. These share the `id` counter above so a
-    /// window's fragment `shader_id` and `geometry_shader_id` never collide.
-    std::vector<GeometryEntry> geometry_entries;
-    std::mutex mutex;
-
-    /// The single, global full-screen (output) shader, if any. Unlike window
-    /// shaders this is not addressed by id: only one can be active at a time,
-    /// and it overrides the config `output_filter.shader_path`. Like window
-    /// shaders it may be multi-pass: each element is a complete
-    /// `sample_to_rgba` and passes are chained (pass i reads pass i-1's output).
-    std::optional<std::vector<std::string>> screen_shader_passes;
-    std::optional<uint32_t> screen_shader_plugin_handle;
-    /// Bumped on every change so the renderer can detect (and recompile on)
-    /// transitions without comparing source strings.
-    uint64_t screen_shader_generation = 0;
-
+    /// Register a per-window fragment shader and return its unique id. Each
+    /// element of \p passes is a complete `sample_to_rgba`. Passes are chained
+    /// (pass i reads pass i-1's output).
     uint8_t register_window_shader(
         std::vector<std::string> passes,
         std::optional<uint32_t> plugin_handle = std::nullopt);
+
+    /// Return the number of passes in the window shader with the given id, or
+    /// std::nullopt if no such shader is registered.
+    std::optional<size_t> window_shader_pass_count(uint8_t id);
+
+    /// Return the GLSL source for pass \p index of the window shader with the
+    /// given id, or std::nullopt if no such shader or pass exists.
+    std::optional<std::string> window_shader_pass(uint8_t id, size_t index);
 
     /// Register a per-window geometry shader and return its unique id.
     uint8_t register_window_geometry_shader(
@@ -93,14 +76,63 @@ struct SamplerRegistry
         std::optional<std::vector<std::string>> passes,
         std::optional<uint32_t> plugin_handle = std::nullopt);
 
-    struct ScreenShaderState
+    /// A snapshot of the current screen shader.
+    ScreenShaderState screen_shader_state();
+
+private:
+    struct Entry
     {
-        std::optional<std::vector<std::string>> passes;
-        uint64_t generation;
+        uint8_t id;
+        std::vector<std::string> passes;
+
+        /// The plugin that registered this shader, if any. Shaders registered
+        /// without an owner (e.g. from tests or built-in code) have no handle
+        /// and are never removed by a plugin unload.
+        std::optional<uint32_t> plugin_handle;
     };
 
-    /// A locked snapshot of the current screen shader, for the renderer.
-    ScreenShaderState screen_shader_state();
+    /// A registered per-window geometry shader. Unlike fragment shaders these
+    /// are single-source. The geometry stage runs once between the host's
+    /// vertex and fragment stages. `source` is a complete GLSL ES 3.20
+    /// geometry shader.
+    struct GeometryEntry
+    {
+        uint8_t id;
+        std::string source;
+        std::optional<uint32_t> plugin_handle;
+    };
+
+    /// Return the window shader entry with the given id, or nullptr.
+    ///
+    /// Must be called with \p mutex held.
+    Entry const* find_entry(uint8_t id) const;
+
+    /// Re-read the config shader file if its path or write time changed.
+    ///
+    /// Must be called with \p mutex held.
+    void refresh_config_screen_shader();
+
+    std::mutex mutex;
+
+    // TODO: This relies on non-local knowledge that Mir internally never
+    //  claims identifiers above 1.
+    uint8_t next_id = 5;
+
+    std::vector<Entry> entries;
+    std::vector<GeometryEntry> geometry_entries;
+    std::optional<std::vector<std::string>> screen_shader_passes;
+    std::optional<uint32_t> screen_shader_plugin_handle;
+
+    /// Bumped on every change (plugin or config file) so the renderer can
+    /// detect (and recompile on) transitions without comparing source strings.
+    uint64_t screen_shader_generation = 0;
+
+    /// Fallback screen shader loaded from the config `output_filter.shader_path`.
+    /// Reloaded whenever the path or the file's modification time changes.
+    std::shared_ptr<Config> const config;
+    std::optional<std::string> config_screen_shader_path;
+    std::optional<std::filesystem::file_time_type> config_screen_shader_write_time;
+    std::optional<std::vector<std::string>> config_screen_shader_passes;
 };
 
 } // miracle

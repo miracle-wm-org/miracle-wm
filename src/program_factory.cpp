@@ -612,30 +612,19 @@ miracle::Program const* miracle::ProgramFactory::geometry_variant(Program const&
 
 mir::graphics::gl::Program* miracle::ProgramFactory::resolve_custom(uint8_t id)
 {
-    std::lock_guard lock { sampler_registry_->mutex };
-    for (auto const& entry : sampler_registry_->entries)
-    {
-        if (entry.id == id)
-        {
-            return &compile_fragment_shader(
-                reinterpret_cast<void*>(id),
-                "uniform sampler2D tex;\nuniform sampler2D tex_source;\n",
-                entry.passes[0].c_str());
-        }
-    }
+    auto const glsl = sampler_registry_->window_shader_pass(id, 0);
+    if (!glsl)
+        return nullptr;
 
-    return nullptr;
+    return &compile_fragment_shader(
+        reinterpret_cast<void*>(id),
+        "uniform sampler2D tex;\nuniform sampler2D tex_source;\n",
+        glsl->c_str());
 }
 
 size_t miracle::ProgramFactory::pass_count(uint8_t id) const
 {
-    std::lock_guard lock { sampler_registry_->mutex };
-    for (auto const& entry : sampler_registry_->entries)
-    {
-        if (entry.id == id)
-            return entry.passes.size();
-    }
-    return 1;
+    return sampler_registry_->window_shader_pass_count(id).value_or(1);
 }
 
 miracle::PassProgram& miracle::ProgramFactory::compile_intermediate_pass(void const* key, char const* sampler_glsl)
@@ -684,36 +673,28 @@ miracle::PassProgram& miracle::ProgramFactory::compile_intermediate_pass(void co
 std::variant<miracle::Program*, miracle::PassProgram*> miracle::ProgramFactory::resolve_custom_pass(
     uint8_t id, size_t pass_index, size_t pass_count_val)
 {
-    std::lock_guard lock { sampler_registry_->mutex };
-    for (auto const& entry : sampler_registry_->entries)
+    bool const is_final = pass_index == pass_count_val - 1;
+    auto const glsl = sampler_registry_->window_shader_pass(id, pass_index);
+    if (!glsl)
     {
-        if (entry.id != id)
-            continue;
-
-        auto const& glsl = entry.passes[pass_index];
-        if (pass_index == pass_count_val - 1)
-        {
-            // Final pass: use the full alpha+SDF wrapper via compile_fragment_shader.
-            // Cast away the lock — compile_fragment_shader has its own compilation_mutex.
-            auto* prog = &dynamic_cast<Program&>(compile_fragment_shader(
-                reinterpret_cast<void const*>((uintptr_t(id) << 8) | pass_index),
-                "uniform sampler2D tex;\nuniform sampler2D tex_source;\n",
-                glsl.c_str()));
-            return prog;
-        }
-        else
-        {
-            void const* key = reinterpret_cast<void const*>((uintptr_t(id) << 8) | pass_index);
-            auto* pp = &compile_intermediate_pass(key, glsl.c_str());
-            return pp;
-        }
+        // The shader is gone (e.g. its owning plugin unloaded). Return a null pointer
+        // of the kind the caller expects for this pass so it can fall back gracefully.
+        if (is_final)
+            return static_cast<Program*>(nullptr);
+        return static_cast<PassProgram*>(nullptr);
     }
 
-    // The shader is gone (e.g. its owning plugin unloaded). Return a null pointer
-    // of the kind the caller expects for this pass so it can fall back gracefully.
-    if (pass_index == pass_count_val - 1)
-        return static_cast<Program*>(nullptr);
-    return static_cast<PassProgram*>(nullptr);
+    void const* key = reinterpret_cast<void const*>((uintptr_t(id) << 8) | pass_index);
+    if (is_final)
+    {
+        // Final pass: use the full alpha+SDF wrapper via compile_fragment_shader.
+        return &dynamic_cast<Program&>(compile_fragment_shader(
+            key,
+            "uniform sampler2D tex;\nuniform sampler2D tex_source;\n",
+            glsl->c_str()));
+    }
+
+    return &compile_intermediate_pass(key, glsl->c_str());
 }
 
 GLuint miracle::ProgramFactory::compile_shader(GLenum type, GLchar const* src)
