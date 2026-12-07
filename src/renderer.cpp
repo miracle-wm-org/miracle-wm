@@ -24,6 +24,7 @@ along with this program.  If not, see <http://www.gnu.org/licenses/>.
 #include "geometry_helpers.h"
 #include "math_helpers.h"
 #include "program_factory.h"
+#include "sampler_registry.h"
 #include "tessellation_helpers.h"
 
 #include <EGL/egl.h>
@@ -31,8 +32,6 @@ along with this program.  If not, see <http://www.gnu.org/licenses/>.
 #include <chrono>
 #include <cmath>
 #include <ctime>
-#include <filesystem>
-#include <fstream>
 #include <glm/gtc/matrix_transform.hpp>
 #include <glm/gtc/type_ptr.hpp>
 #include <mir/graphics/buffer.h>
@@ -47,6 +46,7 @@ along with this program.  If not, see <http://www.gnu.org/licenses/>.
 #include <mir/log.h>
 #include <mir/renderer/gl/gl_surface.h>
 #include <mir/scene/surface.h>
+#include <sstream>
 #include <stdexcept>
 
 namespace mg = mir::graphics;
@@ -132,75 +132,17 @@ public:
     {
     }
 
-    bool needs_refresh(std::optional<std::string> const& path) const
+    /// Apply the current screen shader. \p state.passes is a chained multi-pass
+    /// shader (see #SamplerRegistry); \p state.generation is used to detect
+    /// changes cheaply.
+    void set_screen_shader(SamplerRegistry::ScreenShaderState const& state)
     {
-        if (path == program_path)
-        {
-            if (!program_path)
-                return false;
-
-            if (!std::filesystem::exists(*program_path))
-                return false;
-
-            if (last_write_time != std::filesystem::last_write_time(*program_path))
-                return true;
-            return false;
-            ;
-        }
-
-        return true;
-    }
-
-    void set_custom_output_filter(std::optional<std::string> const& path)
-    {
-        // If a plugin-set source filter was active, drop it and force the
-        // config path to (re)load below.
-        if (plugin_source_active)
-        {
-            plugin_source_active = false;
-            program_path = std::nullopt;
-            has_program = false;
-            applied_screen_shader_generation = ~0ull;
-        }
-        else if (!needs_refresh(path))
+        if (state.generation == applied_screen_shader_generation)
             return;
 
-        has_program = false;
-        program_path = path;
-
-        if (!path)
-            return;
-
-        if (!std::filesystem::exists(*path))
-            return;
-
-        last_write_time = std::filesystem::last_write_time(*path);
-        std::ifstream file(*path);
-        if (!file.is_open())
-        {
-            mir::log_error("Could not open file: %s", path->c_str());
-            return;
-        }
-
-        std::stringstream buffer;
-        buffer << file.rdbuf();
-        next_passes = std::vector<std::string> { buffer.str() };
-        has_program = true;
-    }
-
-    /// Apply a plugin-supplied screen shader, bypassing the config file path.
-    /// \p passes is a chained multi-pass shader (see #SamplerRegistry).
-    /// \p generation is used to detect changes cheaply.
-    void set_custom_output_filter_source(std::optional<std::vector<std::string>> const& passes, uint64_t generation)
-    {
-        plugin_source_active = passes.has_value();
-        if (generation == applied_screen_shader_generation)
-            return;
-
-        applied_screen_shader_generation = generation;
-        program_path = std::nullopt;
-        has_program = passes.has_value() && !passes->empty();
-        next_passes = passes;
+        applied_screen_shader_generation = state.generation;
+        has_program = state.passes.has_value() && !state.passes->empty();
+        next_passes = state.passes;
     }
 
     void bind() override
@@ -489,15 +431,12 @@ private:
     TextureHandle const texture;
     FramebufferHandle const framebuffer;
     bool has_program = false;
-    std::optional<std::string> program_path;
-    std::filesystem::file_time_type last_write_time;
     /// Pending shader source awaiting (re)compilation in bind().
     std::optional<std::vector<std::string>> next_passes;
     /// Compiled passes, run in order in commit().
     std::vector<CompiledPass> programs;
     /// Ping-pong targets for intermediate passes (only used when >1 pass).
     PassTarget pass_targets[2];
-    bool plugin_source_active = false;
     uint64_t applied_screen_shader_generation = ~0ull;
 };
 
@@ -926,12 +865,7 @@ Renderer::DrawData Renderer::get_draw_data(
 
 auto Renderer::render(mg::RenderableList const& renderables) const -> RendererFramebufferPtr
 {
-    // A plugin-set screen shader takes precedence over the config path.
-    auto const screen = sampler_registry->screen_shader_state();
-    if (screen.passes)
-        output_surface->set_custom_output_filter_source(screen.passes, screen.generation);
-    else
-        output_surface->set_custom_output_filter(config->output_filter().shader_path);
+    output_surface->set_screen_shader(sampler_registry->screen_shader_state());
     output_surface->make_current();
     output_surface->bind();
 
