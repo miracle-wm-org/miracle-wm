@@ -212,3 +212,34 @@ void RenderDataManager::copy_if_changed(uint64_t& seen_generation, std::vector<R
     seen_generation = generation;
     out = render_data;
 }
+
+void RenderDataManager::add_blurred_shell_window(miral::Window const& window)
+{
+    std::lock_guard lock(mutex);
+    if (std::find(blurred_shell_windows.begin(), blurred_shell_windows.end(), window) != blurred_shell_windows.end())
+        return;
+
+    blurred_shell_windows.push_back(window);
+    ++blurred_shell_generation;
+}
+
+void RenderDataManager::remove_blurred_shell_window(miral::Window const& window)
+{
+    std::lock_guard lock(mutex);
+    auto const it = std::find(blurred_shell_windows.begin(), blurred_shell_windows.end(), window);
+    if (it == blurred_shell_windows.end())
+        return;
+
+    blurred_shell_windows.erase(it);
+    ++blurred_shell_generation;
+}
+
+void RenderDataManager::copy_blurred_shell_windows_if_changed(uint64_t& seen_generation, std::vector<miral::Window>& out)
+{
+    std::lock_guard lock(mutex);
+    if (seen_generation == blurred_shell_generation)
+        return;
+
+    seen_generation = blurred_shell_generation;
+    out = blurred_shell_windows;
+}

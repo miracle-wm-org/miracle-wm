@@ -163,6 +163,7 @@ add_library(miracle-wm-implementation STATIC
         src/parent_container.cpp
         src/window_manager_tools_window_controller.cpp
         src/renderer.cpp
+        src/blur.cpp
         src/tessellation_helpers.cpp
         src/ipc_command.cpp
         src/ipc_command_executor.cpp

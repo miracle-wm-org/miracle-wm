@@ -16,7 +16,10 @@ along with this program.  If not, see <http://www.gnu.org/licenses/>.
 **/
 
 #include "mock_container.h"
+#include "mock_session.h"
+#include "mock_surface.h"
 #include "render_data_manager.h"
+#include <gmock/gmock.h>
 #include <gtest/gtest.h>
 
 using namespace miracle;
@@ -389,4 +392,94 @@ TEST_F(RenderDataManagerTest, ResetShadersClearsGeometryShader)
     auto result = get();
     ASSERT_EQ(result.size(), 1);
     ASSERT_FALSE(result[0].geometry_shader_id.has_value());
+}
+
+class BlurredShellWindowsTest : public testing::Test
+{
+public:
+    BlurredShellWindowsTest() :
+        session { std::make_shared<testing::NiceMock<test::MockSession>>() },
+        app { session }
+    {
+    }
+
+    miral::Window make_window()
+    {
+        auto const surface = std::make_shared<testing::NiceMock<test::MockSurface>>();
+        surfaces.push_back(surface);
+        return miral::Window { app, surface };
+    }
+
+    std::vector<miral::Window> const& get()
+    {
+        render_data_manager.copy_blurred_shell_windows_if_changed(seen_generation, copied);
+        return copied;
+    }
+
+    std::shared_ptr<test::MockSession> session;
+    miral::Application app;
+    std::vector<std::shared_ptr<mir::scene::Surface>> surfaces;
+    RenderDataManager render_data_manager;
+    uint64_t seen_generation = 0;
+    std::vector<miral::Window> copied;
+};
+
+TEST_F(BlurredShellWindowsTest, StartsEmpty)
+{
+    EXPECT_TRUE(get().empty());
+}
+
+TEST_F(BlurredShellWindowsTest, AddedWindowsAreCopied)
+{
+    auto const panel = make_window();
+    auto const launcher = make_window();
+    render_data_manager.add_blurred_shell_window(panel);
+    render_data_manager.add_blurred_shell_window(launcher);
+
+    EXPECT_EQ(get(), (std::vector<miral::Window> { panel, launcher }));
+}
+
+TEST_F(BlurredShellWindowsTest, AddingTwiceKeepsOneEntry)
+{
+    auto const panel = make_window();
+    render_data_manager.add_blurred_shell_window(panel);
+    render_data_manager.add_blurred_shell_window(panel);
+
+    EXPECT_EQ(get().size(), 1u);
+}
+
+TEST_F(BlurredShellWindowsTest, RemovedWindowsAreDropped)
+{
+    auto const panel = make_window();
+    auto const launcher = make_window();
+    render_data_manager.add_blurred_shell_window(panel);
+    render_data_manager.add_blurred_shell_window(launcher);
+    get();
+
+    render_data_manager.remove_blurred_shell_window(panel);
+    EXPECT_EQ(get(), std::vector<miral::Window> { launcher });
+}
+
+TEST_F(BlurredShellWindowsTest, CopiesOnlyWhenChanged)
+{
+    render_data_manager.add_blurred_shell_window(make_window());
+    get();
+
+    // A copy that is stale on purpose is left alone when nothing has changed.
+    copied.clear();
+    EXPECT_TRUE(get().empty());
+
+    render_data_manager.remove_blurred_shell_window(make_window());
+    EXPECT_TRUE(get().empty());
+}
+
+TEST_F(BlurredShellWindowsTest, IsIndependentOfTheRenderData)
+{
+    render_data_manager.add_blurred_shell_window(make_window());
+    get();
+
+    // Render data changing does not count as the shell windows changing.
+    render_data_manager.add(RenderData {});
+    copied.clear();
+    EXPECT_TRUE(get().empty());
 }

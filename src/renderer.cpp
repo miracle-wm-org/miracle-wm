@@ -19,6 +19,7 @@ along with this program.  If not, see <http://www.gnu.org/licenses/>.
 #define MIR_LOG_COMPONENT "GLRenderer"
 
 #include "renderer.h"
+#include "blur.h"
 #include "compositor_state.h"
 #include "config.h"
 #include "geometry_helpers.h"
@@ -838,6 +839,20 @@ void Renderer::tessellate(
     primitives[0] = mgl::tessellate_renderable_into_rectangle(renderable, geom::Displacement { 0, 0 }, is_flipped, clip_area);
 }
 
+bool Renderer::is_blurred_shell_surface(mir::scene::Surface const* surface) const
+{
+    if (!surface)
+        return false;
+
+    for (auto const& window : blurred_shell_cache)
+    {
+        if (window.operator std::shared_ptr<mir::scene::Surface>().get() == surface)
+            return true;
+    }
+
+    return false;
+}
+
 RenderData const* Renderer::find_render_data(mir::scene::Surface const* surface) const
 {
     if (!surface)
@@ -943,7 +958,12 @@ auto Renderer::render(mg::RenderableList const& renderables) const -> RendererFr
 
     ++frameno;
 
+    // Read once, so that every window in the frame is blurred alike.
+    auto const blur_config = config->blur();
+
     compositor_state->render_data_manager()->copy_if_changed(render_data_generation, render_data_cache);
+    compositor_state->render_data_manager()->copy_blurred_shell_windows_if_changed(
+        blurred_shell_generation, blurred_shell_cache);
 
     // Resolving the override once pins it for the whole frame, so a concurrent
     // release on another thread cannot destroy it mid-render.
@@ -956,6 +976,10 @@ auto Renderer::render(mg::RenderableList const& renderables) const -> RendererFr
     RenderData const* group_data = nullptr;
     geom::Rectangle group_real;
     geom::Rectangle group_window_rect;
+    // The area that the border is drawn around, which the blur fills.
+    geom::Rectangle group_blur_rect;
+    // Whether the group is blurred behind where its content can be seen through.
+    bool group_blurs_content = false;
     std::optional<GroupResize> group_resize;
     bool first_renderable = true;
     for (size_t index = 0; index < renderables.size(); ++index)
@@ -999,6 +1023,16 @@ auto Renderer::render(mg::RenderableList const& renderables) const -> RendererFr
             // drawn in, and the content and the border must agree on it.
             if (group_resize)
                 group_window_rect = group_resize->window_rect;
+
+            // The blur fills the same area as the border wraps: the clip area
+            // when there is one, which is also the animated area of a resize.
+            group_blur_rect = group_window_rect;
+            group_blurs_content = group_data || is_blurred_shell_surface(surface);
+            if (!group_resize && pinned)
+            {
+                if (auto const clip = pinned->clip_area())
+                    group_blur_rect = *clip;
+            }
         }
 
         auto const draw_once = [&](std::optional<SceneOverridePlacement> const& placement)
@@ -1011,6 +1045,29 @@ auto Renderer::render(mg::RenderableList const& renderables) const -> RendererFr
 
             if (group_resize && !placement)
                 data.dest = map(to_rect_f(r->screen_position()), group_resize->src, group_resize->dst);
+
+            // A window is blurred behind wherever it can be seen through: all of
+            // it while it is drawn translucent, and otherwise wherever its own
+            // content has an alpha channel and its client has not declared it
+            // opaque. Either way, nothing is blurred where the content is not
+            // drawn or is entirely transparent. Windows and shell components
+            // such as panels are blurred this way, but not desktop backgrounds
+            // or the cursor.
+            if (new_group && blur_config.enabled && blur::is_visible(data.alpha))
+            {
+                if (blur::is_translucent(data.alpha))
+                    data.blur = BlurRequest { group_blur_rect, std::nullopt, blur_config };
+                else if (group_blurs_content && r->shaped())
+                {
+                    // The opaque region describes the buffer where it is committed,
+                    // which says nothing about it while a resize stretches it.
+                    data.blur = BlurRequest {
+                        group_blur_rect,
+                        group_resize && !placement ? std::nullopt : r->opaque_region(),
+                        blur_config
+                    };
+                }
+            }
 
             draw(*r, data);
 
@@ -1076,6 +1133,10 @@ void Renderer::draw(
     // tessellate(), which cuts the quad down and narrows the sampled texture range to match.
     if (clip_area && (clip_area->size.width.as_int() <= 0 || clip_area->size.height.as_int() <= 0))
         return;
+
+    // The blur goes beneath the window, so it is drawn before anything of it.
+    if (data.blur)
+        draw_blur(renderable, *texture, clip_area, data);
 
     // 'surfaceSize' describes the whole of what is drawn, before clipping: the clipped quad
     // carries texcoords that are a fraction of it, and the fragment shader turns those back
@@ -1408,6 +1469,129 @@ void Renderer::draw_border(ms::Surface const& surface, DrawData const& data) con
 
     glBindBuffer(GL_ARRAY_BUFFER, 0);
     glBindBuffer(GL_ELEMENT_ARRAY_BUFFER, 0);
+}
+
+void Renderer::draw_blur(
+    mg::Renderable const& renderable,
+    mg::gl::Texture& texture,
+    std::optional<geom::Rectangle> const& clip_area,
+    DrawData const& data) const
+{
+    auto const& window_rect = data.blur->window_rect;
+    auto const& opaque_region = data.blur->opaque_region;
+    auto const& blur_config = data.blur->config;
+
+    if (blur_failed)
+        return;
+
+    using namespace miracle::geometry_helpers::gl;
+    auto const to_pixel_rect = [](geom::Rectangle const& rect)
+    {
+        return blur::PixelRect {
+            rect.top_left.x.as_int(), rect.top_left.y.as_int(), rect.size.width.as_int(), rect.size.height.as_int()
+        };
+    };
+
+    // The rectangle that the window really occupies, which is what the opaque
+    // region is relative to, and where it is drawn instead.
+    geom::Rectangle real;
+    Blur::Window window;
+    if (data.placement)
+    {
+        // As for the border, the override draws the window at its real size,
+        // relocated to the placement and transformed about its own center.
+        real = data.override_real;
+        window.top_left = data.placement->position;
+        window.size = { width(real.size), height(real.size) };
+        window.transform = data.placement->transformation;
+    }
+    else
+    {
+        real = window_rect;
+        window.top_left = { x(real.top_left), y(real.top_left) };
+        window.size = { width(real.size), height(real.size) };
+        window.transform = data.data.transform;
+    }
+    window.center = window.top_left + window.size / 2.f;
+    window.workspace_transform = data.data.workspace_transform;
+    window.corner_radius = data.data.needs_outline ? config->get_border_config().radius : 0.f;
+    window.opacity = blur::opacity(data.alpha);
+
+    // Only the parts that the client has not declared opaque can be seen through.
+    std::vector<blur::PixelRect> opaque;
+    if (opaque_region)
+    {
+        for (auto const& rect : *opaque_region)
+            opaque.push_back(to_pixel_rect(rect));
+    }
+    auto const pieces = blur::subtract(to_pixel_rect(real), opaque);
+    if (pieces.empty())
+        return;
+
+    glm::vec2 const shift = window.top_left - glm::vec2 { x(real.top_left), y(real.top_left) };
+    blur_areas.clear();
+    for (auto const& piece : pieces)
+    {
+        blur_areas.push_back({
+            glm::vec2 { static_cast<float>(piece.x), static_cast<float>(piece.y) } + shift,
+            glm::vec2 { static_cast<float>(piece.width), static_cast<float>(piece.height) },
+        });
+    }
+
+    if (!blur_renderer)
+    {
+        try
+        {
+            blur_renderer = std::make_unique<Blur>(sampler_registry);
+        }
+        catch (std::exception const& e)
+        {
+            mir::log_error("Unable to build the blur shaders, windows will not be blurred: %s", e.what());
+            blur_failed = true;
+            return;
+        }
+    }
+
+    // Where the content is drawn, from the same quad that draws it. The content
+    // is read through the program that draws its buffer format by default,
+    // whatever shader the window itself is drawn with.
+    bool const is_flipped = texture.layout() == mg::gl::Texture::Layout::TopRowFirst;
+    auto const quad = data.dest
+        ? mgl::tessellate_texture_into_rectangle(
+              *data.dest, renderable.buffer()->size(), renderable.src_bounds(), is_flipped, clip_area)
+        : mgl::tessellate_renderable_into_rectangle(renderable, geom::Displacement { 0, 0 }, is_flipped, clip_area);
+    std::array<glm::vec2, 4> quad_positions, quad_texcoords;
+    int const quad_vertices = std::min(quad.nvertices, static_cast<int>(quad_positions.size()));
+    for (int i = 0; i < quad_vertices; ++i)
+    {
+        quad_positions[static_cast<size_t>(i)] = { quad.vertices[i].position[0], quad.vertices[i].position[1] };
+        quad_texcoords[static_cast<size_t>(i)] = { quad.vertices[i].texcoord[0], quad.vertices[i].texcoord[1] };
+    }
+
+    Blur::Content const content {
+        .program = dynamic_cast<Program const*>(&texture.shader(*program_factory)),
+        .bind = [&texture]
+        { texture.bind(); },
+        // The content quad is at the window's real position, like the areas
+        // were before they were moved to where the window is drawn.
+        .map = blur::content_map(quad_positions.data(), quad_texcoords.data(), quad_vertices).shifted(shift),
+        .has_alpha = renderable.shaped(),
+    };
+
+    // A geometry shader deforms the blur as it deforms the window, under the
+    // same conditions as [with_geometry_stage] applies it to the window.
+    std::optional<Blur::Geometry> geometry;
+    if (data.data.geometry_shader_id && !data.placement && program_factory->geometry_shaders_supported())
+    {
+        geometry = Blur::Geometry {
+            .id = *data.data.geometry_shader_id,
+            .window_top_left = { x(data.window_rect.top_left), y(data.window_rect.top_left) },
+            .window_size = { width(data.window_rect.size), height(data.window_rect.size) },
+            .uniforms = &data.data.shader_uniforms,
+        };
+    }
+
+    blur_renderer->draw(window, content, blur_areas, geometry, blur_config, display_transform, screen_to_gl_coords);
 }
 
 Program const& Renderer::with_geometry_stage(Program const& base, DrawData const& data) const

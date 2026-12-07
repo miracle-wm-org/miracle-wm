@@ -18,6 +18,7 @@ along with this program.  If not, see <http://www.gnu.org/licenses/>.
 #ifndef MIR_RENDERER_GL_RENDERER_H_
 #define MIR_RENDERER_GL_RENDERER_H_
 
+#include "blur.h"
 #include "mir_version_manager.h"
 #include "primitive.h"
 #include "program_factory.h"
@@ -27,8 +28,10 @@ along with this program.  If not, see <http://www.gnu.org/licenses/>.
 
 #include <GLES2/gl2.h>
 #include <mir/geometry/rectangle.h>
+#include <mir/geometry/rectangles.h>
 #include <mir/graphics/renderable.h>
 #include <mir/renderer/renderer.h>
+#include <miracle/cpp/config-cpp.h>
 #include <miral/window_manager_tools.h>
 #include <vector>
 
@@ -99,6 +102,18 @@ private:
         mir::geometry::Rectangle window_rect;
     };
 
+    /// Asks for the area behind a window to be blurred before it is drawn.
+    struct BlurRequest
+    {
+        /// The window's rectangle, which the border wraps, in screen coordinates.
+        mir::geometry::Rectangle window_rect;
+        /// The parts of the window that its client declared opaque, in screen
+        /// coordinates, which are left unblurred. With std::nullopt, the whole
+        /// window may be blurred.
+        std::optional<mir::geometry::Rectangles> opaque_region;
+        BlurConfiguration config;
+    };
+
     struct DrawData
     {
         bool enabled = false;
@@ -117,6 +132,8 @@ private:
         /// When set, the surface is stretched to fill this rectangle instead of
         /// being drawn at its screen position.
         std::optional<mir::gl::RectF> dest;
+        /// When set, the area behind the surface is blurred before it is drawn.
+        std::optional<BlurRequest> blur;
     };
 
     struct Vertex
@@ -198,6 +215,9 @@ private:
 
     /// Finds the [RenderData] tracked for \p surface in [render_data_cache], if any.
     RenderData const* find_render_data(mir::scene::Surface const* surface) const;
+    /// Whether \p surface is a shell component that is blurred behind as
+    /// windows are. See [RenderDataManager::add_blurred_shell_window].
+    bool is_blurred_shell_surface(mir::scene::Surface const* surface) const;
     DrawData get_draw_data(mir::graphics::Renderable const&,
         RenderData const* tracked,
         std::optional<SceneOverridePlacement> const& placement,
@@ -205,6 +225,16 @@ private:
     /// Draws the current renderable and returns a follow-up draw if required.
     void draw(mir::graphics::Renderable const& renderable, DrawData const& data) const;
     void draw_border(mir::scene::Surface const& surface, DrawData const& data) const;
+    /// Blurs what has been drawn behind \p renderable, as [DrawData::blur]
+    /// asks, before the renderable itself is drawn over it.
+    ///
+    /// \param texture the renderable's buffer
+    /// \param clip_area the part of the renderable that is drawn
+    void draw_blur(
+        mir::graphics::Renderable const& renderable,
+        mir::graphics::gl::Texture& texture,
+        std::optional<mir::geometry::Rectangle> const& clip_area,
+        DrawData const& data) const;
     /// Works out how the surface group starting at \p renderables[first] is drawn
     /// while an animation is scaling its content.
     ///
@@ -236,6 +266,12 @@ private:
     class OutputFilter;
     std::unique_ptr<OutputFilter> const output_surface;
     mutable PassTarget pass_targets[2];
+    /// Created on the first frame that needs it; null until then, or for good
+    /// if its shaders failed to build.
+    mutable std::unique_ptr<Blur> blur_renderer;
+    mutable bool blur_failed = false;
+    /// Scratch list of the areas to blur behind, reused between windows.
+    mutable std::vector<Blur::Area> blur_areas;
 
     mutable long long frameno = 0;
     std::unique_ptr<ProgramFactory> const program_factory;
@@ -260,6 +296,10 @@ private:
     /// only when the manager's generation has advanced since the last frame.
     mutable std::vector<RenderData> render_data_cache;
     mutable uint64_t render_data_generation = 0;
+    /// Per-renderer copy of the shell components that are blurred behind,
+    /// refreshed as [render_data_cache] is.
+    mutable std::vector<miral::Window> blurred_shell_cache;
+    mutable uint64_t blurred_shell_generation = 0;
     /// Scratch buffer that [SceneOverride::place] fills, reused between frames
     /// so that asking for placements costs no allocation in the steady state.
     mutable std::vector<SceneOverridePlacement> group_placements;

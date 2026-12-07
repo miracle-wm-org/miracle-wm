@@ -87,6 +87,18 @@ public:
     /// different threads must each provide their own \p seen_generation and \p out.
     void copy_if_changed(uint64_t& seen_generation, std::vector<RenderData>& out);
 
+    /// Marks the shell component \p window (a panel, a launcher, a notification...)
+    /// as one that is blurred behind as windows are. Shell components have no
+    /// [RenderData] of their own, so they are tracked apart. Adding a window
+    /// twice has no further effect.
+    void add_blurred_shell_window(miral::Window const& window);
+    /// Undoes [add_blurred_shell_window]. Removing a window that is not there
+    /// has no effect.
+    void remove_blurred_shell_window(miral::Window const& window);
+    /// Copies the windows added with [add_blurred_shell_window] into \p out, as
+    /// [copy_if_changed] does for the render data.
+    void copy_blurred_shell_windows_if_changed(uint64_t& seen_generation, std::vector<miral::Window>& out);
+
 private:
     RenderDataManagerId next_id = 0;
     uint64_t generation = 1;
@@ -94,6 +106,8 @@ private:
     /// Sorted by ascending id: add() assigns monotonically increasing ids
     /// and remove() preserves order.
     std::vector<RenderData> render_data;
+    uint64_t blurred_shell_generation = 1;
+    std::vector<miral::Window> blurred_shell_windows;
 };
 
 } // miracle

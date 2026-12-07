@@ -131,6 +131,29 @@ struct MIRACLE_WM_CONFIG_API SimulatedSecondaryClickConfiguration
     bool operator==(const SimulatedSecondaryClickConfiguration&) const = default;
 };
 
+/// Blurs the area behind every window that is drawn with an alpha below 1.
+struct MIRACLE_WM_CONFIG_API BlurConfiguration
+{
+    static constexpr int min_passes = 1;
+    static constexpr int max_passes = 6;
+
+    bool enabled = true;
+    /// Number of dual-kawase downsample (and upsample) passes, clamped to
+    /// [min_passes, max_passes]. Each pass halves the resolution, so the
+    /// strength of the blur grows quickly with it.
+    int passes = 3;
+    /// How far apart, in pixels of the current pass, the samples are taken.
+    float offset = 2.5f;
+    /// Amount of noise mixed into the result to hide banding.
+    float noise = 0.02f;
+    /// Multiplier applied to the color of the blurred result.
+    float brightness = 1.f;
+    /// Saturation of the blurred result, where 1 leaves it unchanged.
+    float saturation = 1.1f;
+
+    bool operator==(const BlurConfiguration&) const = default;
+};
+
 struct MIRACLE_WM_CONFIG_API OutputFilterConfiguration
 {
     std::optional<std::string> shader_path;
@@ -238,6 +261,7 @@ struct MIRACLE_WM_CONFIG_API ConfigData
     miracle::WithDefaultFlag<StickyKeysConfiguration> sticky_keys;
     miracle::WithDefaultFlag<TouchpadConfiguration> touchpad;
     miracle::WithDefaultFlag<MagnifierConfiguration> magnifier;
+    miracle::WithDefaultFlag<BlurConfiguration> blur;
     miracle::WithDefaultFlag<bool> workspace_back_and_forth = true;
 
     /// The color that the compositor clears the screen to. Always fully opaque.
@@ -286,6 +310,7 @@ struct MIRACLE_WM_CONFIG_API PluginConfigData
     miracle::WithDefaultFlag<StickyKeysConfiguration> sticky_keys;
     miracle::WithDefaultFlag<TouchpadConfiguration> touchpad;
     miracle::WithDefaultFlag<MagnifierConfiguration> magnifier;
+    miracle::WithDefaultFlag<BlurConfiguration> blur;
     miracle::WithDefaultFlag<bool> workspace_back_and_forth;
     miracle::WithDefaultFlag<glm::vec3> background_color;
 };

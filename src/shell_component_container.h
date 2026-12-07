@@ -26,6 +26,7 @@ class WindowController;
 class ShellApplicationDelegate;
 class OutputManager;
 class CompositorState;
+class RenderDataManager;
 
 /// A container for shell components.
 ///
@@ -44,6 +45,7 @@ public:
         std::shared_ptr<ShellApplicationDelegate>&& delegate,
         std::shared_ptr<OutputManager> const& output_manager,
         std::shared_ptr<CompositorState> const& compositor_state);
+    ~ShellComponentContainer() override;
 
     std::weak_ptr<ParentContainer> get_parent() const override;
 
@@ -107,6 +109,18 @@ private:
     std::shared_ptr<WindowController> window_controller;
     std::shared_ptr<ShellApplicationDelegate> delegate;
     std::shared_ptr<OutputManager> output_manager;
+    std::weak_ptr<RenderDataManager> render_data_manager;
+    /// Whether the area behind the component is blurred where it can be seen
+    /// through, as it is behind windows.
+    bool blurred = false;
+
+    /// Blurs behind every shell component except a desktop background: the
+    /// background has nothing behind it worth blurring, and blurring all of the
+    /// output behind it every frame would cost the most of all.
+    ///
+    /// Re-run as the component's layer and anchors change, since a layer-shell
+    /// client only settles them with its first commit.
+    void update_blurred();
 };
 
 } // miracle

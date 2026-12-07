@@ -67,6 +67,7 @@ nav:
     - configuration/move_modifier.md
     - configuration/drag_and_drop.md
     - configuration/output_filter.md
+    - configuration/blur.md
     - configuration/cursor.md
     - configuration/wm_clients.md
     - Input Devices:

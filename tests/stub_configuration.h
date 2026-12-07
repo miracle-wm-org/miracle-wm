@@ -155,6 +155,11 @@ namespace test
             return {};
         }
 
+        BlurConfiguration blur() const override
+        {
+            return {};
+        }
+
         HoverClickConfiguration hover_click() const override
         {
             return {};
