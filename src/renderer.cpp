@@ -22,6 +22,7 @@ along with this program.  If not, see <http://www.gnu.org/licenses/>.
 #include "compositor_state.h"
 #include "config.h"
 #include "geometry_helpers.h"
+#include "gl_raii.h"
 #include "math_helpers.h"
 #include "program_factory.h"
 #include "sampler_registry.h"
@@ -67,59 +68,7 @@ auto make_output_current(std::unique_ptr<mg::gl::OutputSurface> output) -> std::
     output->make_current();
     return output;
 }
-
-template <void (*deleter)(GLsizei, const GLuint*)>
-class GLMultiHandle
-{
-public:
-    explicit GLMultiHandle(GLuint id) :
-        id { id }
-    {
-    }
-
-    ~GLMultiHandle()
-    {
-        if (id)
-            (*deleter)(1, &id);
-    }
-
-    GLMultiHandle(GLMultiHandle const&) = delete;
-
-    GLMultiHandle& operator=(GLMultiHandle const&) = delete;
-
-    GLMultiHandle(GLMultiHandle&& from) :
-        id { from.id }
-    {
-        from.id = 0;
-    }
-
-    operator GLuint() const
-    {
-        return id;
-    }
-
-private:
-    GLuint id;
-};
-
-using TextureHandle = GLMultiHandle<&glDeleteTextures>;
-using FramebufferHandle = GLMultiHandle<&glDeleteFramebuffers>;
 }
-
-// Shader that converts colors to grayscale.
-const GLchar* grayscale_src = "uniform sampler2D tex;\n"
-                              "vec4 sample_to_rgba(in vec2 texcoord) {\n"
-                              "   vec4 col = texture2D(tex, texcoord);\n"
-                              "   float s = (col[0] + col[1] + col[2]) / 3.0;\n"
-                              "   return vec4(s, s, s, col[3]);\n"
-                              "}\n";
-
-// Shader that inverts colors.
-const GLchar* invert_src = "uniform sampler2D tex;\n"
-                           "vec4 sample_to_rgba(in vec2 texcoord) {\n"
-                           "   vec4 col = texture2D(tex, texcoord);\n"
-                           "   return vec4(1.0 - col[0], 1.0 - col[1], 1.0 - col[2], col[3]);\n"
-                           "}\n";
 
 class Renderer::OutputFilter : public mg::gl::OutputSurface
 {
