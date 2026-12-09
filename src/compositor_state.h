@@ -19,7 +19,7 @@ along with this program.  If not, see <http://www.gnu.org/licenses/>.
 #define MIRACLE_WM_COMPOSITOR_STATE_H
 
 #include "container.h"
-#include "render_data_manager.h"
+#include "render/render_data_manager.h"
 #include "window_container.h"
 
 #include <atomic>

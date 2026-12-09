@@ -18,7 +18,7 @@ along with this program.  If not, see <http://www.gnu.org/licenses/>.
 #ifndef MIRACLE_WM_MOCK_CONTAINER_H
 #define MIRACLE_WM_MOCK_CONTAINER_H
 
-#include "render_data_manager.h"
+#include "render/render_data_manager.h"
 #include "window_container.h"
 #include <gmock/gmock.h>
 

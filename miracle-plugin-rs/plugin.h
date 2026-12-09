@@ -543,11 +543,11 @@ extern "C"
 
     /// Set the custom shader applied to a plugin-managed window.
     ///
-    /// Pass the ID returned by #miracle_register_window_sample_to_rgba to activate
+    /// Pass the ID returned by #miracle_register_window_shader to activate
     /// the shader, or pass -1 to clear any custom shader and revert to default rendering.
     ///
     /// \param window_internal the internal pointer from #miracle_window_info_t::internal
-    /// \param shader_id the shader ID returned by #miracle_register_window_sample_to_rgba, or -1 to clear
+    /// \param shader_id the shader ID returned by #miracle_register_window_shader, or -1 to clear
     /// \returns 0 on success, -1 on error
     int32_t miracle_window_set_shader_id(int64_t window_internal, int32_t shader_id);
 
@@ -588,7 +588,7 @@ extern "C"
     /// Setting a uniform replaces any previous value of the same name, and schedules a
     /// redraw of the window. A window may have at most 16 uniforms, and names may be at
     /// most 64 bytes long. Names that the compositor sets itself (e.g. `u_world_to_clip`,
-    /// `alpha`) and those starting with `gl_` are rejected, as are uniform arrays.
+    /// `u_alpha`) and those starting with `gl_` are rejected, as are uniform arrays.
     ///
     /// \param window_internal the internal pointer from #miracle_window_info_t::internal
     /// \param name pointer to the uniform's name bytes (not NUL-terminated)
@@ -629,7 +629,7 @@ extern "C"
     /// \returns 0 on success, -1 if the animation is not running
     int32_t miracle_cancel_custom_animation(int32_t plugin_handle, int32_t animation_id);
 
-    /// A single shader-pass descriptor used with #miracle_register_window_sample_to_rgba.
+    /// A single shader-pass descriptor used with #miracle_register_window_shader.
     typedef struct
     {
         /// Pointer to the GLSL source bytes for this pass.
@@ -641,8 +641,24 @@ extern "C"
 
     /// Register a multi-pass GLSL shader for use in window rendering.
     ///
-    /// Each pass is a complete `sample_to_rgba(vec2 texcoord)` GLSL function.
-    /// Passes are chained: pass *i* receives the output of pass *i-1* as `tex`.
+    /// Each pass is a piece of GLSL ES 3.20 that defines `vec4 effect(vec2 uv)`,
+    /// which returns the color at a texture coordinate. It never sees a sampler.
+    /// Instead, the compositor provides:
+    ///
+    /// ```glsl
+    /// vec4 src(vec2 uv);            // the output of the previous pass, or the original for the first pass
+    /// vec4 original(vec2 uv);       // what is being drawn, untouched
+    /// uniform vec2 u_size;          // the size of what is being drawn, in pixels
+    /// uniform float u_time;         // seconds since the compositor started
+    /// uniform float u_time_of_day;  // seconds since local midnight
+    /// ```
+    ///
+    /// A pass must not have a `#version` line or a `main`.
+    ///
+    /// Passes are chained: pass *i* reads the output of pass *i-1* with `src`. The
+    /// alpha, rounded corners and transform of the window are applied to what the
+    /// last pass returns. It may also declare any uniforms set with
+    /// #miracle_window_set_shader_uniform.
     ///
     /// \param plugin_handle the registering plugin's handle (from
     ///                      `miracle_get_plugin_handle()`); the host uses it to remove
@@ -650,37 +666,52 @@ extern "C"
     /// \param passes     pointer to an array of #miracle_shader_pass_t descriptors
     /// \param num_passes number of elements in the array
     /// \returns unique uint8_t identifier (≥ 5) for the registered shader, cast to int32_t
-    int32_t miracle_register_window_sample_to_rgba(
+    int32_t miracle_register_window_shader(
         int32_t plugin_handle, const miracle_shader_pass_t* passes, int32_t num_passes);
 
     /// Register a geometry shader for use in window rendering.
     ///
-    /// \p source is a single, complete GLSL ES 3.20 geometry shader that runs
-    /// between the compositor's vertex and fragment stages, for both the window
-    /// content and its border. It must follow this interface:
+    /// \p source is the body of a GLSL ES 3.20 geometry shader that runs between
+    /// the compositor's vertex and fragment stages, for both the window content and
+    /// its border. It holds the layout qualifiers and `main`, and must not have a
+    /// `#version` line:
     ///
     /// ```glsl
-    /// #version 320 es
     /// layout(triangles) in;
     /// layout(triangle_strip, max_vertices = N) out;
     ///
-    /// in vec2 v_texcoord[];          // pass through, interpolated, to g_texcoord
-    /// in vec2 v_local[];             // [0, 1] across the window, (0, 0) at the top left
-    /// in vec4 v_world[];             // position in screen pixels
-    /// out vec2 g_texcoord;
+    /// void main() {
+    ///     for (int i = 0; i < 3; ++i)
+    ///         emit(v_in[i].world, v_in[i].uv, v_in[i].local);
+    ///     EndPrimitive();
+    /// }
+    /// ```
     ///
-    /// uniform mat4 u_world_to_clip;  // gl_Position = u_world_to_clip * world
-    /// uniform vec2 u_window_size;    // window size in pixels
+    /// The compositor provides:
+    ///
+    /// ```glsl
+    /// in Varyings {
+    ///     vec2 uv;     // pass through, interpolated
+    ///     vec2 local;  // [0, 1] across the window, (0, 0) at the top left
+    ///     vec4 world;  // position in screen pixels
+    /// } v_in[];
+    ///
+    /// // Emits a vertex at a position in screen pixels.
+    /// void emit(vec4 world, vec2 uv, vec2 local);
+    ///
+    /// uniform mat4 u_world_to_clip;  // what emit() projects with
+    /// uniform vec4 u_window_rect;    // xy: top left of the window, zw: its size, in pixels
+    /// uniform float u_time;          // seconds since the compositor started
+    /// uniform float u_time_of_day;   // seconds since local midnight
     /// ```
     ///
     /// It may also declare any uniforms set with #miracle_window_set_shader_uniform.
     ///
     /// The content and the border only line up if the displacement is a function of
-    /// `v_local`, `v_world` and the uniforms alone.
+    /// `local`, `world` and the uniforms alone.
     ///
-    /// Geometry shaders require an OpenGL ES 3.2 context. Without one, or if the
-    /// shader fails to compile, the compositor logs a warning and draws the window
-    /// without it.
+    /// If the shader fails to compile, the compositor logs a warning and draws the
+    /// window without it.
     ///
     /// \param plugin_handle the registering plugin's handle (from
     ///                      `miracle_get_plugin_handle()`); the host uses it to remove
@@ -693,13 +724,11 @@ extern "C"
 
     /// Set or clear the full-screen (output) shader.
     ///
-    /// Each pass is a complete `vec4 sample_to_rgba(in vec2 texcoord)` GLSL
-    /// function applied as a post-process over the whole composited output. Like
-    /// #miracle_register_window_sample_to_rgba, passes are chained: pass *i*
-    /// receives the output of pass *i-1* as `tex`, while `tex_source` is always
-    /// the original screen content and `surfaceSize` is the output size in px.
-    /// Two optional time uniforms are also available: `time` (seconds since the
-    /// compositor started) and `timeOfDay` (seconds since local midnight).
+    /// Each pass defines `vec4 effect(vec2 uv)` and is applied as a post-process
+    /// over the whole composited output. The contract is the same as for
+    /// #miracle_register_window_shader, and passes are chained in the same
+    /// way: `src` reads the output of the previous pass, `original` always reads
+    /// the composited output, and `u_size` is the size of the output in pixels.
     /// Pass \p num_passes <= 0 to clear and revert to the configured
     /// `output_filter.shader_path`. The plugin's screen shader overrides the
     /// config path until cleared or the plugin unloads.

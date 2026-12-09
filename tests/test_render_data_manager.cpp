@@ -16,7 +16,7 @@ along with this program.  If not, see <http://www.gnu.org/licenses/>.
 **/
 
 #include "mock_container.h"
-#include "render_data_manager.h"
+#include "render/render_data_manager.h"
 #include <gtest/gtest.h>
 
 using namespace miracle;
@@ -365,7 +365,7 @@ TEST(ShaderUniformTest, RejectsInvalidNames)
     EXPECT_FALSE(ShaderUniform::is_valid_name("u_params[0]"));
     EXPECT_FALSE(ShaderUniform::is_valid_name("u lag"));
     EXPECT_FALSE(ShaderUniform::is_valid_name("gl_Position"));
-    EXPECT_FALSE(ShaderUniform::is_valid_name("alpha"));
+    EXPECT_FALSE(ShaderUniform::is_valid_name("u_alpha"));
     EXPECT_FALSE(ShaderUniform::is_valid_name("u_world_to_clip"));
     EXPECT_FALSE(ShaderUniform::is_valid_name(std::string(ShaderUniform::max_name_length + 1, 'a')));
     EXPECT_TRUE(ShaderUniform::is_valid_name(std::string(ShaderUniform::max_name_length, 'a')));

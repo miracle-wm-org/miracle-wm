@@ -25,7 +25,7 @@ along with this program.  If not, see <http://www.gnu.org/licenses/>.
 #include "mock_window_controller.h"
 #include "mock_workspace.h"
 
-#include "render_data_manager.h"
+#include "render/render_data_manager.h"
 
 #include <gmock/gmock.h>
 #include <gtest/gtest.h>

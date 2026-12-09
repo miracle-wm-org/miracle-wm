@@ -22,7 +22,7 @@ along with this program.  If not, see <http://www.gnu.org/licenses/>.
 #include "compositor_state.h"
 #include "container.h"
 #include "plugin_bridge.h"
-#include "shader_uniform.h"
+#include "render/shader_uniform.h"
 
 #include <algorithm>
 #include <array>
@@ -970,7 +970,7 @@ WasmEdge_Result host_miracle_queue_custom_animation(
     return WasmEdge_Result_Success;
 }
 
-WasmEdge_Result host_miracle_register_window_sample_to_rgba(
+WasmEdge_Result host_miracle_register_window_shader(
     void* data,
     WasmEdge_CallingFrameContext const* frame,
     WasmEdge_Value const* params,
@@ -981,7 +981,7 @@ WasmEdge_Result host_miracle_register_window_sample_to_rgba(
     int32_t const passes_ptr = WasmEdge_ValueGetI32(params[1]);
     int32_t const num_passes = WasmEdge_ValueGetI32(params[2]);
 
-    auto* memory = get_memory_from_frame(frame, "host_miracle_register_window_sample_to_rgba");
+    auto* memory = get_memory_from_frame(frame, "host_miracle_register_window_shader");
     if (!memory)
         return WasmEdge_Result_Fail;
 
@@ -1268,9 +1268,9 @@ void PluginManagerImpl::Self::create_host_module()
         create_func_type({ i32, i32, i32 }, { i32 }),
         host_miracle_register_window_geometry_shader, bridge.get());
 
-    add_host_function(module, "miracle_register_window_sample_to_rgba",
+    add_host_function(module, "miracle_register_window_shader",
         create_func_type({ i32, i32, i32 }, { i32 }),
-        host_miracle_register_window_sample_to_rgba, bridge.get());
+        host_miracle_register_window_shader, bridge.get());
 
     add_host_function(module, "miracle_set_screen_shader",
         create_func_type({ i32, i32, i32 }, { i32 }),

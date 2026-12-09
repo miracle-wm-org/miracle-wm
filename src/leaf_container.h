@@ -27,7 +27,7 @@ along with this program.  If not, see <http://www.gnu.org/licenses/>.
 #include <miral/window_manager_tools.h>
 #include <optional>
 
-#include "render_data_manager.h"
+#include "render/render_data_manager.h"
 
 namespace geom = mir::geometry;
 

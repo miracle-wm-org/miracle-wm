@@ -202,7 +202,7 @@ unsafe extern "C" {
     ///   - bytes 4–7: `i32` byte length of that pass
     ///
     /// Returns the unique shader ID (a `u8` value ≥ 5) cast to `i32`, or -1 on error.
-    pub fn miracle_register_window_sample_to_rgba(plugin_handle: i32, passes_ptr: i32, num_passes: i32) -> i32;
+    pub fn miracle_register_window_shader(plugin_handle: i32, passes_ptr: i32, num_passes: i32) -> i32;
 
     /// Register a geometry shader for use in window rendering.
     ///
@@ -211,7 +211,7 @@ unsafe extern "C" {
     /// the plugin unloads.
     ///
     /// `source_ptr`/`source_len` point at the UTF-8 GLSL ES 3.20 geometry shader
-    /// source in WASM linear memory.
+    /// body in WASM linear memory.
     ///
     /// Returns the unique shader ID (a `u8` value ≥ 5) cast to `i32`, or -1 on error.
     pub fn miracle_register_window_geometry_shader(plugin_handle: i32, source_ptr: i32, source_len: i32) -> i32;
@@ -224,7 +224,7 @@ unsafe extern "C" {
     ///
     /// `passes_ptr` is a WASM linear-memory offset pointing to an array of
     /// `num_passes` pass descriptors (same layout as
-    /// `miracle_register_window_sample_to_rgba`). Passes are chained. Pass
+    /// `miracle_register_window_shader`). Passes are chained. Pass
     /// `num_passes <= 0` to clear and revert to the configured
     /// `output_filter.shader_path`.
     ///
