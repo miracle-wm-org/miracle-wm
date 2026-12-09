@@ -20,6 +20,7 @@ along with this program.  If not, see <http://www.gnu.org/licenses/>.
 #include "miracle/cpp/gaps.h"
 #include "miracle/cpp/keyboard.h"
 #include "miracle/cpp/touchpad.h"
+#include <algorithm>
 #include <cmath>
 #include <cstdio>
 #include <cstdlib>
@@ -1294,6 +1295,37 @@ void read_sticky_keys(YAML::Node const& node, ParsingContext& context)
     context.result.config.sticky_keys = sticky_keys;
 }
 
+void read_blur(YAML::Node const& node, ParsingContext& context)
+{
+    miracle::BlurConfiguration blur;
+    try_parse_value(node, "enabled", blur.enabled, context, true);
+    if (try_parse_value(node, "passes", blur.passes, context, true)
+        && (blur.passes < miracle::BlurConfiguration::min_passes || blur.passes > miracle::BlurConfiguration::max_passes))
+    {
+        context.builder << "blur.passes must be between " << miracle::BlurConfiguration::min_passes
+                        << " and " << miracle::BlurConfiguration::max_passes;
+        create_error(node["passes"], context);
+        blur.passes = std::clamp(blur.passes, miracle::BlurConfiguration::min_passes, miracle::BlurConfiguration::max_passes);
+    }
+    if (try_parse_value(node, "offset", blur.offset, context, true) && blur.offset < 0.f)
+    {
+        context.builder << "blur.offset must not be negative";
+        create_error(node["offset"], context);
+        blur.offset = 0.f;
+    }
+    try_parse_value(node, "noise", blur.noise, context, true);
+    try_parse_value(node, "brightness", blur.brightness, context, true);
+    try_parse_value(node, "saturation", blur.saturation, context, true);
+    if (try_parse_value(node, "ignore_alpha", blur.ignore_alpha, context, true)
+        && (blur.ignore_alpha < 0.f || blur.ignore_alpha > 1.f))
+    {
+        context.builder << "blur.ignore_alpha must be between 0 and 1";
+        create_error(node["ignore_alpha"], context);
+        blur.ignore_alpha = std::clamp(blur.ignore_alpha, 0.f, 1.f);
+    }
+    context.result.config.blur = blur;
+}
+
 void read_magnifier(YAML::Node const& node, ParsingContext& context)
 {
     miracle::MagnifierConfiguration magnifier;
@@ -1387,6 +1419,8 @@ miracle::ConfigLoadResult miracle::load_config(std::string const& path)
             read_sticky_keys(config["sticky_keys"], context);
         if (config["magnifier"])
             read_magnifier(config["magnifier"], context);
+        if (config["blur"])
+            read_blur(config["blur"], context);
         if (config["workspace_back_and_forth"])
             read_workspace_back_and_forth(config["workspace_back_and_forth"], context);
         if (config["background_color"])
@@ -1486,6 +1520,8 @@ miracle::PluginConfigLoadResult miracle::load_plugin_config_from_string(std::str
             read_sticky_keys(config["sticky_keys"], context);
         if (config["magnifier"])
             read_magnifier(config["magnifier"], context);
+        if (config["blur"])
+            read_blur(config["blur"], context);
         if (config["workspace_back_and_forth"])
             read_workspace_back_and_forth(config["workspace_back_and_forth"], context);
         if (config["background_color"])
@@ -1550,6 +1586,7 @@ miracle::PluginConfigLoadResult miracle::load_plugin_config_from_string(std::str
     plugin_config.sticky_keys = src.sticky_keys;
     plugin_config.touchpad = src.touchpad;
     plugin_config.magnifier = src.magnifier;
+    plugin_config.blur = src.blur;
     plugin_config.workspace_back_and_forth = src.workspace_back_and_forth;
     plugin_config.background_color = src.background_color;
 
@@ -1964,6 +2001,19 @@ miracle::ConfigSaveResult miracle::save_config(std::string const& path, ConfigDa
         out << YAML::EndMap;
     }
 
+    if (!config.blur.is_default_value)
+    {
+        out << YAML::Key << "blur" << YAML::Value << YAML::BeginMap;
+        out << YAML::Key << "enabled" << YAML::Value << config.blur->enabled;
+        out << YAML::Key << "passes" << YAML::Value << config.blur->passes;
+        out << YAML::Key << "offset" << YAML::Value << config.blur->offset;
+        out << YAML::Key << "noise" << YAML::Value << config.blur->noise;
+        out << YAML::Key << "brightness" << YAML::Value << config.blur->brightness;
+        out << YAML::Key << "saturation" << YAML::Value << config.blur->saturation;
+        out << YAML::Key << "ignore_alpha" << YAML::Value << config.blur->ignore_alpha;
+        out << YAML::EndMap;
+    }
+
     if (!config.workspace_back_and_forth.is_default_value)
     {
         out << YAML::Key << "workspace_back_and_forth" << YAML::Value << config.workspace_back_and_forth;
@@ -2157,6 +2207,7 @@ static miracle::ConfigData merge_config_fields(miracle::ConfigData& base, Other&
     result.slow_keys = other.slow_keys.is_set() ? other.slow_keys : base.slow_keys;
     result.sticky_keys = other.sticky_keys.is_set() ? other.sticky_keys : base.sticky_keys;
     result.magnifier = other.magnifier.is_set() ? other.magnifier : base.magnifier;
+    result.blur = other.blur.is_set() ? other.blur : base.blur;
     result.workspace_back_and_forth = other.workspace_back_and_forth.is_set() ? other.workspace_back_and_forth : base.workspace_back_and_forth;
     result.background_color = other.background_color.is_set() ? other.background_color : base.background_color;
     return result;

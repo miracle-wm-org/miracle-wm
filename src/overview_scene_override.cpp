@@ -27,6 +27,7 @@ along with this program.  If not, see <http://www.gnu.org/licenses/>.
 #include "shell_component_container.h"
 #include "window_container.h"
 #include "window_controller.h"
+#include "window_helpers.h"
 #include "workspace.h"
 #include "workspace_preview.h"
 
@@ -50,12 +51,6 @@ constexpr float RETARGET_DURATION_SECONDS = 0.18f;
 
 /// How far the desktop background shrinks while the window strip is open.
 constexpr float BACKGROUND_SCALE = 0.75f;
-
-/// Every edge of the output. A surface attached to all four of them covers the
-/// whole output, which is what makes it a background rather than a panel.
-constexpr auto ALL_EDGES = static_cast<MirPlacementGravity>(
-    mir_placement_gravity_north | mir_placement_gravity_south
-    | mir_placement_gravity_east | mir_placement_gravity_west);
 
 carousel_layout::Placement placement_of(geom::Rectangle const& rectangle)
 {
@@ -185,9 +180,7 @@ bool miracle::is_background_window(
     if (!dynamic_cast<ShellComponentContainer const*>(container.get()))
         return false;
 
-    auto const& info = window_controller.info_for(container->window().value());
-    return info.depth_layer() < mir_depth_layer_application
-        && (info.attached_edges() & ALL_EDGES) == ALL_EDGES;
+    return window_helpers::is_background(window_controller.info_for(container->window().value()));
 }
 
 bool miracle::is_panel_window(

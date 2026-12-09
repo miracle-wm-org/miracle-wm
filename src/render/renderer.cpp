@@ -19,6 +19,7 @@ along with this program.  If not, see <http://www.gnu.org/licenses/>.
 #define MIR_LOG_COMPONENT "GLRenderer"
 
 #include "renderer.h"
+#include "blur_pass.h"
 #include "compositor_state.h"
 #include "config.h"
 #include "draw_item_resolver.h"
@@ -231,6 +232,7 @@ Renderer::Renderer(
     programs { std::make_unique<ProgramCache>(sampler_registry) },
     frame_uniforms { std::make_unique<FrameUniforms>() },
     resolver { std::make_unique<DrawItemResolver>(config, compositor_state) },
+    blur_pass { std::make_unique<BlurPass>(gl_interface, *programs) },
     content_pass { std::make_unique<ContentPass>(std::move(gl_interface), *programs) },
     border_pass { std::make_unique<BorderPass>(*programs) },
     screen_to_gl_coords(1),
@@ -307,22 +309,27 @@ auto Renderer::render(mg::RenderableList const& renderables) const -> RendererFr
     glColorMask(GL_TRUE, GL_TRUE, GL_TRUE, GL_TRUE);
     glClear(GL_COLOR_BUFFER_BIT);
 
-    // Step 1: Hand every program what is the same for the whole frame.
-    frame_uniforms->update(display_transform * screen_to_gl_coords);
+    // Step 1: Hand every program and pass what is the same for the whole frame.
+    auto const world_to_clip = display_transform * screen_to_gl_coords;
+    frame_uniforms->update(world_to_clip);
+    blur_pass->begin_frame(config->blur(), world_to_clip);
 
     // Step 2: Decide how everything is drawn.
     items.clear();
     resolver->resolve(renderables, viewport, items);
 
-    // Steps 3 and 4: Draw the content of each item, followed by its border.
+    // Steps 3 to 5: Blur behind each item that asks for it, then draw its
+    // content over that, followed by its border.
     for (auto const& item : items)
     {
+        if (item.blur)
+            blur_pass->draw(item);
         content_pass->draw(item);
         if (item.border)
             border_pass->draw(*item.border, item.window);
     }
 
-    // Step 5: Run the screen shader, if any, and hand the frame to the output.
+    // Step 6: Run the screen shader, if any, and hand the frame to the output.
     auto output = output_surface->commit();
 
     // Report any GL errors after commit, to catch any *during* commit

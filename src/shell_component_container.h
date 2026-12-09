@@ -26,6 +26,7 @@ class WindowController;
 class ShellApplicationDelegate;
 class OutputManager;
 class CompositorState;
+class RenderDataManager;
 
 /// A container for shell components.
 ///
@@ -44,6 +45,7 @@ public:
         std::shared_ptr<ShellApplicationDelegate>&& delegate,
         std::shared_ptr<OutputManager> const& output_manager,
         std::shared_ptr<CompositorState> const& compositor_state);
+    ~ShellComponentContainer() override;
 
     std::weak_ptr<ParentContainer> get_parent() const override;
 
@@ -107,6 +109,7 @@ private:
     std::shared_ptr<WindowController> window_controller;
     std::shared_ptr<ShellApplicationDelegate> delegate;
     std::shared_ptr<OutputManager> output_manager;
+    std::weak_ptr<RenderDataManager> render_data_manager;
 };
 
 } // miracle

@@ -294,6 +294,11 @@ void Program::set(std::vector<ShaderUniform> const& uniforms) const
     custom_uniforms.upload(uniforms);
 }
 
+GLint Program::uniform_location(char const* name) const
+{
+    return glGetUniformLocation(handle, name);
+}
+
 FrameUniforms::FrameUniforms() :
     buffer { make_gl_buffer(GL_UNIFORM_BUFFER, nullptr, sizeof(FrameBlock), GL_DYNAMIC_DRAW) }
 {
@@ -374,6 +379,9 @@ Program const* ProgramCache::get(ProgramKey const& key)
         break;
     case EffectRef::Kind::border_color:
         spec.effect = modules::border_color_effect();
+        break;
+    case EffectRef::Kind::builtin:
+        spec.effect = key.effect.source;
         break;
     case EffectRef::Kind::custom:
         effect = sampler_registry->window_shader_pass(key.effect.shader_id, key.effect.pass);

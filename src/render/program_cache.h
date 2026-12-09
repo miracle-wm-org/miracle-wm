@@ -30,6 +30,7 @@ along with this program.  If not, see <http://www.gnu.org/licenses/>.
 #include <mutex>
 #include <optional>
 #include <string>
+#include <string_view>
 #include <unordered_map>
 #include <unordered_set>
 #include <vector>
@@ -127,6 +128,11 @@ public:
     /// Sets the uniforms that a plugin gave to a window.
     void set(std::vector<ShaderUniform> const& uniforms) const;
 
+    /// \returns the location of the uniform \p name, or -1 if the program
+    ///          has no such uniform. For the uniforms of a [EffectRef::Kind::builtin]
+    ///          effect, which only the pass that owns the effect knows about.
+    GLint uniform_location(char const* name) const;
+
 private:
     ProgramHandle const handle;
 
@@ -189,12 +195,17 @@ struct EffectRef
         /// Draws the color of a border.
         border_color,
         /// Draws with the pass [pass] of the registered window shader [shader_id].
-        custom
+        custom,
+        /// Draws with [source], an effect that a render pass of the compositor
+        /// owns. The pass sets the effect's own uniforms itself.
+        builtin
     };
 
     Kind kind = Kind::identity;
     uint8_t shader_id = 0;
     uint8_t pass = 0;
+    /// Only for [Kind::builtin]. Must outlive the cache: a string literal.
+    std::string_view source;
 
     bool operator==(EffectRef const&) const = default;
 };

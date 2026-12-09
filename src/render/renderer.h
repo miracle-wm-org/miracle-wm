@@ -48,6 +48,7 @@ namespace graphics::gl
 
 namespace miracle
 {
+class BlurPass;
 class BorderPass;
 class CompositorState;
 class Config;
@@ -70,10 +71,12 @@ using RendererFramebufferPtr = std::unique_ptr<mir::graphics::Framebuffer>;
 ///  1. **Frame**: the [FrameUniforms] that every program reads are updated.
 ///  2. **Resolve**: the [DrawItemResolver] turns the renderables into
 ///     [DrawItem]s, each of which says exactly how one renderable is drawn.
-///  3. **Content**: the [ContentPass] draws each item. A multi-pass custom
+///  3. **Blur**: the [BlurPass] blurs what is already drawn behind each item
+///     that asks for it, so that the item is drawn over a blurred backdrop.
+///  4. **Content**: the [ContentPass] draws each item. A multi-pass custom
 ///     shader runs through a [PassChain] on the way.
-///  4. **Border**: the [BorderPass] draws the border of each item that has one.
-///  5. **Screen**: the screen shader, if any, runs over the finished frame
+///  5. **Border**: the [BorderPass] draws the border of each item that has one.
+///  6. **Screen**: the screen shader, if any, runs over the finished frame
 ///     through another [PassChain] on its way to the output.
 ///
 /// Every program is put together from [shader_modules] by the [ProgramCache].
@@ -106,6 +109,7 @@ private:
     std::unique_ptr<ProgramCache> const programs;
     std::unique_ptr<FrameUniforms> const frame_uniforms;
     std::unique_ptr<DrawItemResolver> const resolver;
+    std::unique_ptr<BlurPass> const blur_pass;
     std::unique_ptr<ContentPass> const content_pass;
     std::unique_ptr<BorderPass> const border_pass;
 

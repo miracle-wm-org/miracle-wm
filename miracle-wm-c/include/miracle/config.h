@@ -1434,6 +1434,61 @@ extern "C"
     /// \param magnifier the magnifier config
     void miracle_config_set_magnifier(miracle_config_data_t* config, miracle_magnifier_t magnifier);
 
+    /// Defines the blur that is applied behind every window that is drawn
+    /// with an alpha below 1.
+    typedef struct
+    {
+        /// Whether blur is enabled.
+        ///
+        /// Defaults to `true`.
+        bool enabled;
+
+        /// The number of downsample (and upsample) passes, in [1, 6].
+        ///
+        /// Defaults to 3.
+        int passes;
+
+        /// The distance between samples, in pixels of the current pass.
+        ///
+        /// Defaults to 2.5.
+        float offset;
+
+        /// The amount of noise mixed into the result to hide banding.
+        ///
+        /// Defaults to 0.02.
+        float noise;
+
+        /// The multiplier applied to the color of the result.
+        ///
+        /// Defaults to 1.0.
+        float brightness;
+
+        /// The saturation of the result, where 1 leaves it unchanged.
+        ///
+        /// Defaults to 1.1.
+        float saturation;
+
+        /// The content alpha, in [0, 1], up to which the blur behind it fades
+        /// in. Barely visible content, such as the tail of a client-side
+        /// shadow, is only blurred behind in proportion. 0 blurs at full
+        /// strength behind anything that is not fully transparent.
+        ///
+        /// Defaults to 0.05.
+        float ignore_alpha;
+    } miracle_blur_t;
+
+    /// Retrieve the blur config.
+    ///
+    /// \param config the config
+    /// \returns the blur config
+    miracle_blur_t miracle_config_get_blur(const miracle_config_data_t* config);
+
+    /// Modify the blur config.
+    ///
+    /// \param config the config
+    /// \param blur the blur config
+    void miracle_config_set_blur(miracle_config_data_t* config, miracle_blur_t blur);
+
     bool miracle_config_get_workspace_back_and_forth(const miracle_config_data_t* config);
     void miracle_config_set_workspace_back_and_forth(miracle_config_data_t* config, bool enabled);
 

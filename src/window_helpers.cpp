@@ -48,3 +48,12 @@ miral::WindowSpecification miracle::window_helpers::copy_from(miral::WindowInfo 
     spec.visible_on_lock_screen() = info.visible_on_lock_screen();
     return spec;
 }
+
+bool miracle::window_helpers::is_background(miral::WindowInfo const& info)
+{
+    auto constexpr all_edges = static_cast<MirPlacementGravity>(
+        mir_placement_gravity_north | mir_placement_gravity_south
+        | mir_placement_gravity_east | mir_placement_gravity_west);
+    return info.depth_layer() < mir_depth_layer_application
+        && (info.attached_edges() & all_edges) == all_edges;
+}

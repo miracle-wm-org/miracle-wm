@@ -608,6 +608,36 @@ pub struct MagnifierConfiguration {
     pub size_increment: Option<i32>,
 }
 
+/// Blur applied behind every window drawn with an alpha below 1.
+///
+/// Fields left as `None` keep the compositor default.
+#[derive(Debug, Clone, Default, Serialize)]
+pub struct BlurConfiguration {
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub enabled: Option<bool>,
+    /// Number of downsample (and upsample) passes, in `1..=6`.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub passes: Option<i32>,
+    /// Distance between samples, in pixels of the current pass.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub offset: Option<f32>,
+    /// Amount of noise mixed into the result to hide banding.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub noise: Option<f32>,
+    /// Multiplier applied to the color of the result.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub brightness: Option<f32>,
+    /// Saturation of the result, where `1.0` leaves it unchanged.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub saturation: Option<f32>,
+    /// Content alpha, in `0.0..=1.0`, up to which the blur behind it fades in.
+    /// Barely visible content, such as the tail of a client-side shadow, is
+    /// only blurred behind in proportion. `0.0` blurs at full strength behind
+    /// anything that is not fully transparent.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub ignore_alpha: Option<f32>,
+}
+
 /// Configuration overrides that a plugin may return from [`Plugin::configure`].
 ///
 /// Every field is optional. `None` means "do not override this value". The
@@ -718,6 +748,10 @@ pub struct Configuration {
     /// Screen magnifier.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub magnifier: Option<MagnifierConfiguration>,
+
+    /// Blur behind translucent windows.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub blur: Option<BlurConfiguration>,
 
     /// Whether switching to the current workspace goes back to the previous one.
     #[serde(skip_serializing_if = "Option::is_none")]

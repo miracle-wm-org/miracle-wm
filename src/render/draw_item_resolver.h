@@ -85,10 +85,35 @@ private:
         mir::geometry::Rectangle real;
         mir::geometry::Rectangle window_rect;
         std::optional<GroupResize> resize;
+        /// Whether the backdrop is blurred wherever the content can be seen
+        /// through, and not only when the window as a whole is translucent.
+        bool blurs_content = false;
+        /// The parts of the renderables of the group drawn so far that are
+        /// opaque, which the renderables after them are not blurred behind.
+        mir::geometry::Rectangles opaque_cover;
     };
 
     /// Finds the [RenderData] tracked for \p surface in [render_data_cache], if any.
     RenderData const* find_render_data(mir::scene::Surface const* surface) const;
+
+    /// Whether \p surface is a shell component that is blurred behind as
+    /// windows are. See [RenderDataManager::add_blurred_shell_window].
+    bool is_blurred_shell_surface(mir::scene::Surface const* surface) const;
+
+    /// Works out whether, and where, the backdrop of \p renderable is blurred.
+    ///
+    /// \returns std::nullopt when it is not
+    std::optional<BlurItem> resolve_blur(
+        mir::graphics::Renderable const& renderable,
+        Group const& group,
+        SceneOverridePlacement const* placement,
+        bool first_in_group,
+        float alpha) const;
+
+    /// Adds the opaque parts of \p renderable to [Group::opaque_cover], so that
+    /// the renderables of the same surface drawn over it are not blurred
+    /// behind there.
+    void add_opaque_cover(mir::graphics::Renderable const& renderable, Group& group) const;
 
     /// Works out how the surface group starting at \p renderables[first] is drawn
     /// while an animation is scaling its content.
@@ -127,6 +152,14 @@ private:
     /// manager's generation has advanced since the last frame.
     std::vector<RenderData> render_data_cache;
     uint64_t render_data_generation = 0;
+
+    /// A copy of the shell components that are blurred behind, refreshed as
+    /// [render_data_cache] is.
+    std::vector<miral::Window> blurred_shell_cache;
+    uint64_t blurred_shell_generation = 0;
+
+    /// Read once per frame, so that every window in it is blurred alike.
+    bool blur_enabled = false;
 
     /// Scratch buffer that [SceneOverride::place] fills, reused between frames
     /// so that asking for placements costs no allocation in the steady state.

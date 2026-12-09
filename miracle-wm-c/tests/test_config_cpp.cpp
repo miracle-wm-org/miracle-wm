@@ -594,3 +594,122 @@ TEST_F(CustomActionConfigurationTest, MergeKeepsAllowOnLockscreen)
     for (auto const& command : *merged.custom_key_commands)
         EXPECT_THAT(command.allow_on_lockscreen, Eq(command.command == "first"));
 }
+
+class BlurConfigurationTest : public Test
+{
+protected:
+    std::filesystem::path tmp_path;
+
+    void SetUp() override
+    {
+        tmp_path = std::filesystem::temp_directory_path() / "miracle_test_blur.yaml";
+    }
+
+    void TearDown() override
+    {
+        std::filesystem::remove(tmp_path);
+    }
+
+    void write_yaml(std::string const& content)
+    {
+        std::ofstream f(tmp_path);
+        f << content;
+    }
+};
+
+TEST_F(BlurConfigurationTest, DefaultsWhenAbsent)
+{
+    write_yaml("resize_jump: 10\n");
+    auto const result = miracle::load_config(tmp_path.string());
+    EXPECT_TRUE(result.errors.empty());
+    EXPECT_FALSE(result.config.blur.is_set());
+    EXPECT_THAT(*result.config.blur, Eq(miracle::BlurConfiguration {}));
+}
+
+TEST_F(BlurConfigurationTest, ParsesAllFields)
+{
+    write_yaml("blur:\n"
+               "  enabled: false\n"
+               "  passes: 4\n"
+               "  offset: 3.5\n"
+               "  noise: 0.1\n"
+               "  brightness: 0.9\n"
+               "  saturation: 1.5\n"
+               "  ignore_alpha: 0.25\n");
+    auto const result = miracle::load_config(tmp_path.string());
+    EXPECT_TRUE(result.errors.empty());
+    EXPECT_FALSE(result.config.blur->enabled);
+    EXPECT_THAT(result.config.blur->passes, Eq(4));
+    EXPECT_THAT(result.config.blur->offset, Eq(3.5f));
+    EXPECT_THAT(result.config.blur->noise, Eq(0.1f));
+    EXPECT_THAT(result.config.blur->brightness, Eq(0.9f));
+    EXPECT_THAT(result.config.blur->saturation, Eq(1.5f));
+    EXPECT_THAT(result.config.blur->ignore_alpha, Eq(0.25f));
+}
+
+TEST_F(BlurConfigurationTest, IgnoreAlphaOutOfRangeIsReportedAndClamped)
+{
+    write_yaml("blur:\n"
+               "  ignore_alpha: 2\n");
+    auto const result = miracle::load_config(tmp_path.string());
+    EXPECT_FALSE(result.errors.empty());
+    EXPECT_THAT(result.config.blur->ignore_alpha, Eq(1.f));
+}
+
+TEST_F(BlurConfigurationTest, PassesOutOfRangeIsReportedAndClamped)
+{
+    write_yaml("blur:\n"
+               "  passes: 20\n");
+    auto const result = miracle::load_config(tmp_path.string());
+    EXPECT_FALSE(result.errors.empty());
+    EXPECT_THAT(result.config.blur->passes, Eq(miracle::BlurConfiguration::max_passes));
+}
+
+TEST_F(BlurConfigurationTest, NegativeOffsetIsReportedAndZeroed)
+{
+    write_yaml("blur:\n"
+               "  offset: -1\n");
+    auto const result = miracle::load_config(tmp_path.string());
+    EXPECT_FALSE(result.errors.empty());
+    EXPECT_THAT(result.config.blur->offset, Eq(0.f));
+}
+
+TEST_F(BlurConfigurationTest, RoundTripsThroughSave)
+{
+    miracle::ConfigData config;
+    config.blur = miracle::BlurConfiguration {
+        .enabled = false,
+        .passes = 2,
+        .offset = 1.5f,
+        .noise = 0.f,
+        .brightness = 1.2f,
+        .saturation = 0.8f,
+        .ignore_alpha = 0.3f
+    };
+
+    ASSERT_TRUE(miracle::save_config(tmp_path.string(), config).success);
+    auto const result = miracle::load_config(tmp_path.string());
+    EXPECT_TRUE(result.errors.empty());
+    EXPECT_THAT(*result.config.blur, Eq(*config.blur));
+}
+
+TEST_F(BlurConfigurationTest, MergePrefersTheSetValue)
+{
+    miracle::ConfigData first;
+    first.blur = miracle::BlurConfiguration { .passes = 2 };
+    miracle::ConfigData second;
+
+    EXPECT_THAT(first.merge_with(second).blur->passes, Eq(2));
+
+    second.blur = miracle::BlurConfiguration { .passes = 5 };
+    EXPECT_THAT(first.merge_with(second).blur->passes, Eq(5));
+}
+
+TEST_F(BlurConfigurationTest, PluginConfigCanSetBlur)
+{
+    auto const plugin = miracle::load_plugin_config_from_string(R"({"blur": {"enabled": false}})");
+    EXPECT_TRUE(plugin.errors.empty());
+
+    miracle::ConfigData base;
+    EXPECT_FALSE(base.merge_with_plugin_config(plugin.config).blur->enabled);
+}

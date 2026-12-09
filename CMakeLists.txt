@@ -166,6 +166,7 @@ add_library(miracle-wm-implementation STATIC
         src/render/pass_chain.cpp
         src/render/draw_item_resolver.cpp
         src/render/render_passes.cpp
+        src/render/blur_pass.cpp
         src/render/tessellation_helpers.cpp
         src/ipc_command.cpp
         src/ipc_command_executor.cpp
