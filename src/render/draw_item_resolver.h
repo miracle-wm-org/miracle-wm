@@ -88,6 +88,9 @@ private:
         /// Whether the backdrop is blurred wherever the content can be seen
         /// through, and not only when the window as a whole is translucent.
         bool blurs_content = false;
+        /// The parts of the renderables of the group drawn so far that are
+        /// opaque, which the renderables after them are not blurred behind.
+        mir::geometry::Rectangles opaque_cover;
     };
 
     /// Finds the [RenderData] tracked for \p surface in [render_data_cache], if any.
@@ -104,7 +107,13 @@ private:
         mir::graphics::Renderable const& renderable,
         Group const& group,
         SceneOverridePlacement const* placement,
+        bool first_in_group,
         float alpha) const;
+
+    /// Adds the opaque parts of \p renderable to [Group::opaque_cover], so that
+    /// the renderables of the same surface drawn over it are not blurred
+    /// behind there.
+    void add_opaque_cover(mir::graphics::Renderable const& renderable, Group& group) const;
 
     /// Works out how the surface group starting at \p renderables[first] is drawn
     /// while an animation is scaling its content.

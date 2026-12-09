@@ -630,6 +630,12 @@ pub struct BlurConfiguration {
     /// Saturation of the result, where `1.0` leaves it unchanged.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub saturation: Option<f32>,
+    /// Content alpha, in `0.0..=1.0`, up to which the blur behind it fades in.
+    /// Barely visible content, such as the tail of a client-side shadow, is
+    /// only blurred behind in proportion. `0.0` blurs at full strength behind
+    /// anything that is not fully transparent.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub ignore_alpha: Option<f32>,
 }
 
 /// Configuration overrides that a plugin may return from [`Plugin::configure`].

@@ -14,12 +14,17 @@ A window is blurred behind when either:
   out, and the blur fades along with it.
 
 In both cases, nothing is blurred where the window's content is fully
-transparent (an alpha of exactly 0), such as client-side shadows or gaps the
-client leaves empty, or where the window has no content at all.
+transparent (an alpha of exactly 0), such as gaps the client leaves empty, or
+where the window has no content at all. Where the content is barely visible,
+such as the faint edge of a client-side shadow, the blur fades out with it (see
+[`ignore_alpha`](#ignore_alpha)).
 
-Panels, launchers, notifications and other shell surfaces are blurred behind
-in the same way as windows. Desktop backgrounds (surfaces beneath the windows
-that cover the whole output) and the cursor are not.
+Popups, menus and tooltips are blurred behind in the same way as windows,
+including when their client draws them into subsurfaces. Where a subsurface
+sits over an opaque part of its own window, nothing is blurred behind it.
+
+Every shell surface (panels, launchers, notifications, desktop backgrounds and
+the rest) is blurred behind in the same way as windows. The cursor is not.
 
 A window deformed by a plugin geometry shader (such as wobbly windows) has its
 blur deformed with it. While it is deformed, the blur covers the whole output
@@ -46,6 +51,7 @@ blur:
   noise?: <float>
   brightness?: <float>
   saturation?: <float>
+  ignore_alpha?: <float>
 ```
 
 ## Properties
@@ -98,6 +104,23 @@ blur:
     The saturation of the blur, where `1` leaves the colors unchanged, `0` makes
     them grayscale, and values above `1` make them more vivid.
 
+### `ignore_alpha`
+
+:   **type:** Float, between `0` and `1`  
+    **Default:** `0.05`
+
+    The content alpha up to which the blur behind a window fades in. Where the
+    window's content is fainter than this, the blur is drawn only partly, in
+    proportion, so barely visible content does not get a full-strength blur
+    behind it. A client-side shadow, for example, fades to almost nothing at
+    its edge, and without this the blur would reach out to the very edge of
+    the window's surface.
+
+    Raise it to keep the blur off stronger shadows. Content more transparent
+    than this value is never fully blurred behind, though, so a high value
+    also weakens the blur behind very translucent windows. Set it to `0` to
+    blur at full strength behind anything that is not fully transparent.
+
 ## Default
 ```yaml
 blur:
@@ -107,4 +130,5 @@ blur:
   noise: 0.02
   brightness: 1.0
   saturation: 1.1
+  ignore_alpha: 0.05
 ```

@@ -98,6 +98,7 @@ private:
         GLint noise = -1;
         GLint brightness = -1;
         GLint saturation = -1;
+        GLint ignore_alpha = -1;
     };
 
     /// A vertex of the quads that the backdrop is drawn back with.

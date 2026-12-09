@@ -150,6 +150,12 @@ struct MIRACLE_WM_CONFIG_API BlurConfiguration
     float brightness = 1.f;
     /// Saturation of the blurred result, where 1 leaves it unchanged.
     float saturation = 1.1f;
+    /// Content alpha up to which the blur behind it fades in, in [0, 1].
+    /// Content below this is barely visible (the faint tail of a client-side
+    /// shadow, say), so the blur behind it is weakened in proportion instead
+    /// of being drawn at full strength. 0 blurs at full strength behind
+    /// anything that is not fully transparent.
+    float ignore_alpha = 0.05f;
 
     bool operator==(const BlurConfiguration&) const = default;
 };

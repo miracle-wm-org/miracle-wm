@@ -1467,6 +1467,14 @@ extern "C"
         ///
         /// Defaults to 1.1.
         float saturation;
+
+        /// The content alpha, in [0, 1], up to which the blur behind it fades
+        /// in. Barely visible content, such as the tail of a client-side
+        /// shadow, is only blurred behind in proportion. 0 blurs at full
+        /// strength behind anything that is not fully transparent.
+        ///
+        /// Defaults to 0.05.
+        float ignore_alpha;
     } miracle_blur_t;
 
     /// Retrieve the blur config.

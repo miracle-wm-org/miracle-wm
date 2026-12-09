@@ -63,9 +63,10 @@ inline PixelRect framebuffer_bounds(
     glm::vec2 max { std::numeric_limits<float>::lowest() };
     for (auto const& corner : {
              top_left,
-             top_left + glm::vec2 { size.x, 0.f },
-             top_left + glm::vec2 { 0.f, size.y },
-             top_left + size })
+             top_left + glm::vec2 { size.x, 0.f    },
+             top_left + glm::vec2 { 0.f,    size.y },
+             top_left + size
+    })
     {
         glm::vec4 const local = transform * (glm::vec4 { corner, 0.f, 1.f } - c) + c;
         glm::vec4 const clip = to_clip * workspace_transform * local;
@@ -285,10 +286,11 @@ inline std::vector<PixelRect> subtract(
             int const piece_right = piece.x + piece.width;
             int const cut_right = cut.x + cut.width;
             for (auto const& part : {
-                     PixelRect { piece.x, piece.y, piece.width, cut.y - piece.y },
-                     PixelRect { piece.x, cut_bottom, piece.width, piece_bottom - cut_bottom },
-                     PixelRect { piece.x, cut.y, cut.x - piece.x, cut.height },
-                     PixelRect { cut_right, cut.y, piece_right - cut_right, cut.height } })
+                     PixelRect { piece.x,   piece.y,    piece.width,             cut.y - piece.y           },
+                     PixelRect { piece.x,   cut_bottom, piece.width,             piece_bottom - cut_bottom },
+                     PixelRect { piece.x,   cut.y,      cut.x - piece.x,         cut.height                },
+                     PixelRect { cut_right, cut.y,      piece_right - cut_right, cut.height                }
+            })
             {
                 if (!part.empty())
                     next.push_back(part);

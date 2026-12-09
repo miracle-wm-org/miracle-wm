@@ -114,6 +114,8 @@ uniform vec2 u_backdrop_uv_max;
 uniform float u_blur_noise;
 uniform float u_blur_brightness;
 uniform float u_blur_saturation;
+// The content alpha up to which the blur fades in; 0 for none.
+uniform float u_blur_ignore_alpha;
 
 float blur_hash(vec2 p)
 {
@@ -124,8 +126,16 @@ vec4 effect(vec2 uv)
 {
     // Nothing of the window is drawn where its content is entirely
     // transparent, so there is nothing to blur behind there either.
-    if (src(uv).a <= 0.0)
+    float content_alpha = src(uv).a;
+    if (content_alpha <= 0.0)
         return vec4(0.0);
+
+    // Barely visible content, like the faint tail of a client-side shadow,
+    // is only blurred behind in proportion, so that the blur does not reach
+    // out past what can be seen of the window.
+    float strength = u_blur_ignore_alpha > 0.0
+        ? smoothstep(0.0, u_blur_ignore_alpha, content_alpha)
+        : 1.0;
 
     // The backdrop holds the framebuffer region 1:1, so the fragment's own
     // position finds it however the output is rotated and the window deformed.
@@ -137,7 +147,7 @@ vec4 effect(vec2 uv)
     color = mix(vec3(luma), color, u_blur_saturation) * u_blur_brightness;
     color += (blur_hash(gl_FragCoord.xy) - 0.5) * u_blur_noise;
 
-    return vec4(clamp(color, 0.0, 1.0), 1.0);
+    return vec4(clamp(color, 0.0, 1.0), 1.0) * strength;
 }
 )";
 
@@ -288,6 +298,7 @@ BlurPass::EffectLocations const& BlurPass::locations_of(Program const& program)
         .noise = program.uniform_location("u_blur_noise"),
         .brightness = program.uniform_location("u_blur_brightness"),
         .saturation = program.uniform_location("u_blur_saturation"),
+        .ignore_alpha = program.uniform_location("u_blur_ignore_alpha"),
     };
 
     // Which texture unit a sampler reads never changes, so it is set for good.
@@ -446,8 +457,7 @@ void BlurPass::draw(DrawItem const& item)
         // could be worked out here, so the whole of the output's backdrop is
         // blurred. Shaders are only attached while a window is animating.
         for (auto const& piece : pieces)
-            visible.push_back({
-                glm::max(glm::vec2 { piece.x, piece.y }, content_min),
+            visible.push_back({ glm::max(glm::vec2 { piece.x, piece.y }, content_min),
                 glm::min(glm::vec2 { piece.x + piece.width, piece.y + piece.height }, content_max) });
         regions.push_back(viewport);
     }
@@ -507,7 +517,10 @@ void BlurPass::draw(DrawItem const& item)
                 piece.max
             };
             for (auto const& corner : corners)
-                vertices.push_back({ glm::vec3 { corner, 0.f }, content_map.texcoord_at(corner) });
+                vertices.push_back({
+                    glm::vec3 { corner, 0.f },
+                    content_map.texcoord_at(corner)
+                });
         };
         if (regions.size() == 1)
         {
@@ -543,6 +556,7 @@ void BlurPass::draw(DrawItem const& item)
         glUniform1f(locations.noise, config.noise);
         glUniform1f(locations.brightness, config.brightness);
         glUniform1f(locations.saturation, config.saturation);
+        glUniform1f(locations.ignore_alpha, std::clamp(config.ignore_alpha, 0.f, 1.f));
 
         glEnable(GL_BLEND);
         glBlendFuncSeparate(GL_ONE, GL_ONE_MINUS_SRC_ALPHA, GL_ONE, GL_ONE_MINUS_SRC_ALPHA);

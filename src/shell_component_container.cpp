@@ -20,7 +20,6 @@ along with this program.  If not, see <http://www.gnu.org/licenses/>.
 #include "compositor_state.h"
 #include "output_manager.h"
 #include "render/render_data_manager.h"
-#include "window_helpers.h"
 #include "window_controller.h"
 #include <mir/scene/session.h>
 #include <mir/scene/surface.h>
@@ -43,32 +42,17 @@ ShellComponentContainer::ShellComponentContainer(
     render_data_manager { compositor_state->render_data_manager() }
 {
     associate_to_window(window_);
-    update_blurred();
+
+    // Every shell component is blurred behind as windows are, desktop
+    // backgrounds included, so that a translucent wallpaper or panel shows a
+    // blurred view of whatever is behind it.
+    if (auto const manager = render_data_manager.lock(); manager && window_)
+        manager->add_blurred_shell_window(window_);
 }
 
 ShellComponentContainer::~ShellComponentContainer()
 {
-    if (!blurred)
-        return;
-
     if (auto const manager = render_data_manager.lock())
-        manager->remove_blurred_shell_window(window_);
-}
-
-void ShellComponentContainer::update_blurred()
-{
-    auto const manager = render_data_manager.lock();
-    if (!manager || !window_)
-        return;
-
-    bool const should_blur = !window_helpers::is_background(window_controller->info_for(window_));
-    if (should_blur == blurred)
-        return;
-
-    blurred = should_blur;
-    if (blurred)
-        manager->add_blurred_shell_window(window_);
-    else
         manager->remove_blurred_shell_window(window_);
 }
 
@@ -127,8 +111,6 @@ size_t ShellComponentContainer::get_min_width() const
 
 void ShellComponentContainer::handle_ready()
 {
-    update_blurred();
-
     if (delegate)
         delegate->handle_ready(shared_from_this());
     else
@@ -140,7 +122,6 @@ void ShellComponentContainer::handle_modify(miral::WindowSpecification const& sp
     // Shell components are output-level and are never on a hidden workspace, so there
     // is nothing to defer.
     window_controller->modify(window_, specification);
-    update_blurred();
 }
 
 void ShellComponentContainer::handle_request_move(MirInputEvent const* input_event)

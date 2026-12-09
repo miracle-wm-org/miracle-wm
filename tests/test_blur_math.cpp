@@ -133,19 +133,27 @@ TEST(BlurMathTest, SubtractOfAFullyOpaqueWindowIsEmpty)
 {
     PixelRect const window { 10, 20, 300, 200 };
     EXPECT_TRUE(subtract(window, { window }).empty());
-    EXPECT_TRUE(subtract(window, { { 0, 0, 400, 400 } }).empty());
+    EXPECT_TRUE(subtract(window, {
+                                     { 0, 0, 400, 400 }
+    })
+            .empty());
 }
 
 TEST(BlurMathTest, SubtractOfAHoleOutsideLeavesTheRect)
 {
     PixelRect const window { 10, 20, 300, 200 };
-    EXPECT_EQ(subtract(window, { { 500, 500, 10, 10 } }), std::vector<PixelRect> { window });
+    EXPECT_EQ(subtract(window, {
+                                   { 500, 500, 10, 10 }
+    }),
+        std::vector<PixelRect> { window });
 }
 
 TEST(BlurMathTest, SubtractLeavesTheUncoveredAreaWithoutOverlap)
 {
     PixelRect const window { 0, 0, 100, 100 };
-    auto const pieces = subtract(window, { { 25, 25, 50, 50 } });
+    auto const pieces = subtract(window, {
+                                             { 25, 25, 50, 50 }
+    });
     EXPECT_EQ(pieces.size(), 4u);
 
     long long total = 0;
@@ -162,7 +170,10 @@ TEST(BlurMathTest, SubtractOfAnOpaqueBodyLeavesTheCorners)
 {
     // A client with rounded corners declares everything but its corners opaque.
     PixelRect const window { 0, 0, 100, 100 };
-    auto const pieces = subtract(window, { { 8, 0, 84, 100 }, { 0, 8, 100, 84 } });
+    auto const pieces = subtract(window, {
+                                             { 8, 0, 84,  100 },
+                                             { 0, 8, 100, 84  }
+    });
     EXPECT_EQ(pieces.size(), 4u);
     for (auto const& piece : pieces)
         EXPECT_EQ(area(piece), 64);
@@ -171,24 +182,36 @@ TEST(BlurMathTest, SubtractOfAnOpaqueBodyLeavesTheCorners)
 TEST(BlurMathTest, SubtractFallsBackToTheBoundingBoxPastMaxPieces)
 {
     PixelRect const window { 0, 0, 100, 100 };
-    auto const pieces = subtract(window, { { 25, 25, 50, 50 } }, 2);
+    auto const pieces = subtract(window, {
+                                             { 25, 25, 50, 50 }
+    },
+        2);
     EXPECT_EQ(pieces, std::vector<PixelRect> { window });
 }
 
 TEST(BlurMathTest, OverlappingRegionsMustMerge)
 {
-    EXPECT_TRUE(must_merge({ { 0, 0, 100, 100 }, { 90, 0, 100, 100 } }));
+    EXPECT_TRUE(must_merge({
+        { 0,  0, 100, 100 },
+        { 90, 0, 100, 100 }
+    }));
 }
 
 TEST(BlurMathTest, DistantRegionsAreBlurredApart)
 {
-    EXPECT_FALSE(must_merge({ { 0, 0, 10, 10 }, { 990, 990, 10, 10 } }));
+    EXPECT_FALSE(must_merge({
+        { 0,   0,   10, 10 },
+        { 990, 990, 10, 10 }
+    }));
 }
 
 TEST(BlurMathTest, RegionsThatFillTheirBoundingBoxMerge)
 {
     // Touching but not overlapping, and covering the whole box between them.
-    EXPECT_TRUE(must_merge({ { 0, 0, 50, 100 }, { 50, 0, 50, 100 } }));
+    EXPECT_TRUE(must_merge({
+        { 0,  0, 50, 100 },
+        { 50, 0, 50, 100 }
+    }));
 }
 
 TEST(BlurMathTest, OpacityFollowsAlpha)
@@ -201,8 +224,18 @@ TEST(BlurMathTest, OpacityFollowsAlpha)
 TEST(BlurMathTest, ContentMapFindsTheOppositeCornersOfAStrip)
 {
     // The order that a triangle strip lists its corners in.
-    glm::vec2 const positions[] = { { 10.f, 20.f }, { 10.f, 120.f }, { 210.f, 20.f }, { 210.f, 120.f } };
-    glm::vec2 const texcoords[] = { { 0.f, 0.f }, { 0.f, 1.f }, { 1.f, 0.f }, { 1.f, 1.f } };
+    glm::vec2 const positions[] = {
+        { 10.f,  20.f  },
+        { 10.f,  120.f },
+        { 210.f, 20.f  },
+        { 210.f, 120.f }
+    };
+    glm::vec2 const texcoords[] = {
+        { 0.f, 0.f },
+        { 0.f, 1.f },
+        { 1.f, 0.f },
+        { 1.f, 1.f }
+    };
     auto const map = content_map(positions, texcoords, 4);
 
     EXPECT_EQ(map.texcoord_at({ 10.f, 20.f }), glm::vec2(0.f, 0.f));
@@ -212,8 +245,18 @@ TEST(BlurMathTest, ContentMapFindsTheOppositeCornersOfAStrip)
 
 TEST(BlurMathTest, ContentMapFollowsAFlippedBuffer)
 {
-    glm::vec2 const positions[] = { { 0.f, 0.f }, { 0.f, 100.f }, { 100.f, 0.f }, { 100.f, 100.f } };
-    glm::vec2 const texcoords[] = { { 0.f, 1.f }, { 0.f, 0.f }, { 1.f, 1.f }, { 1.f, 0.f } };
+    glm::vec2 const positions[] = {
+        { 0.f,   0.f   },
+        { 0.f,   100.f },
+        { 100.f, 0.f   },
+        { 100.f, 100.f }
+    };
+    glm::vec2 const texcoords[] = {
+        { 0.f, 1.f },
+        { 0.f, 0.f },
+        { 1.f, 1.f },
+        { 1.f, 0.f }
+    };
     auto const map = content_map(positions, texcoords, 4);
 
     EXPECT_EQ(map.texcoord_at({ 0.f, 0.f }), glm::vec2(0.f, 1.f));
@@ -225,8 +268,18 @@ TEST(BlurMathTest, ContentMapFollowsAFlippedBuffer)
 TEST(BlurMathTest, ContentMapExtrapolatesPastAClippedQuad)
 {
     // A quad clipped to the left half of its buffer.
-    glm::vec2 const positions[] = { { 0.f, 0.f }, { 0.f, 100.f }, { 50.f, 0.f }, { 50.f, 100.f } };
-    glm::vec2 const texcoords[] = { { 0.f, 0.f }, { 0.f, 1.f }, { 0.5f, 0.f }, { 0.5f, 1.f } };
+    glm::vec2 const positions[] = {
+        { 0.f,  0.f   },
+        { 0.f,  100.f },
+        { 50.f, 0.f   },
+        { 50.f, 100.f }
+    };
+    glm::vec2 const texcoords[] = {
+        { 0.f,  0.f },
+        { 0.f,  1.f },
+        { 0.5f, 0.f },
+        { 0.5f, 1.f }
+    };
     auto const map = content_map(positions, texcoords, 4);
 
     EXPECT_EQ(map.texcoord_at({ 100.f, 0.f }), glm::vec2(1.f, 0.f));
@@ -235,8 +288,14 @@ TEST(BlurMathTest, ContentMapExtrapolatesPastAClippedQuad)
 
 TEST(BlurMathTest, ContentMapShiftsWithTheWindow)
 {
-    glm::vec2 const positions[] = { { 0.f, 0.f }, { 100.f, 100.f } };
-    glm::vec2 const texcoords[] = { { 0.f, 0.f }, { 1.f, 1.f } };
+    glm::vec2 const positions[] = {
+        { 0.f,   0.f   },
+        { 100.f, 100.f }
+    };
+    glm::vec2 const texcoords[] = {
+        { 0.f, 0.f },
+        { 1.f, 1.f }
+    };
     auto const map = content_map(positions, texcoords, 2).shifted({ 500.f, 0.f });
 
     EXPECT_EQ(map.texcoord_at({ 550.f, 50.f }), glm::vec2(0.5f, 0.5f));

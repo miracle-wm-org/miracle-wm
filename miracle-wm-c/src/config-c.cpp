@@ -1331,7 +1331,8 @@ extern "C"
             data->blur->offset,
             data->blur->noise,
             data->blur->brightness,
-            data->blur->saturation
+            data->blur->saturation,
+            data->blur->ignore_alpha
         };
     }
 
@@ -1344,6 +1345,7 @@ extern "C"
         data->blur->noise = blur.noise;
         data->blur->brightness = blur.brightness;
         data->blur->saturation = blur.saturation;
+        data->blur->ignore_alpha = blur.ignore_alpha;
     }
 
     bool miracle_config_get_workspace_back_and_forth(const miracle_config_data_t* config)

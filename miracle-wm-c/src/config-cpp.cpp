@@ -1316,6 +1316,13 @@ void read_blur(YAML::Node const& node, ParsingContext& context)
     try_parse_value(node, "noise", blur.noise, context, true);
     try_parse_value(node, "brightness", blur.brightness, context, true);
     try_parse_value(node, "saturation", blur.saturation, context, true);
+    if (try_parse_value(node, "ignore_alpha", blur.ignore_alpha, context, true)
+        && (blur.ignore_alpha < 0.f || blur.ignore_alpha > 1.f))
+    {
+        context.builder << "blur.ignore_alpha must be between 0 and 1";
+        create_error(node["ignore_alpha"], context);
+        blur.ignore_alpha = std::clamp(blur.ignore_alpha, 0.f, 1.f);
+    }
     context.result.config.blur = blur;
 }
 
@@ -2003,6 +2010,7 @@ miracle::ConfigSaveResult miracle::save_config(std::string const& path, ConfigDa
         out << YAML::Key << "noise" << YAML::Value << config.blur->noise;
         out << YAML::Key << "brightness" << YAML::Value << config.blur->brightness;
         out << YAML::Key << "saturation" << YAML::Value << config.blur->saturation;
+        out << YAML::Key << "ignore_alpha" << YAML::Value << config.blur->ignore_alpha;
         out << YAML::EndMap;
     }
 

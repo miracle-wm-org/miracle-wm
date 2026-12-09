@@ -22,12 +22,12 @@ along with this program.  If not, see <http://www.gnu.org/licenses/>.
 #include "compositor_state.h"
 #include "config.h"
 #include "occlusion_bypass.h"
-#include "window_helpers.h"
 #include "output_manager.h"
 #include "overview_scene_override_delegate.h"
 #include "shell_component_container.h"
 #include "window_container.h"
 #include "window_controller.h"
+#include "window_helpers.h"
 #include "workspace.h"
 #include "workspace_preview.h"
 

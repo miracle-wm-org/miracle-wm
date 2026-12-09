@@ -1100,7 +1100,7 @@ TEST_F(CAPIWrapperTest, CanRoundTripConfigThroughSaveAndLoad)
     magnifier.size_increment = 200;
     miracle_config_set_magnifier(&wrapper->config, magnifier);
 
-    miracle_blur_t const blur = { false, 5, 4.f, 0.05f, 0.8f, 1.3f };
+    miracle_blur_t const blur = { false, 5, 4.f, 0.05f, 0.8f, 1.3f, 0.2f };
     miracle_config_set_blur(&wrapper->config, blur);
     miracle_config_set_workspace_back_and_forth(&wrapper->config, false);
 
@@ -1210,6 +1210,7 @@ TEST_F(CAPIWrapperTest, CanRoundTripConfigThroughSaveAndLoad)
     EXPECT_FLOAT_EQ(blur_result.noise, 0.05f);
     EXPECT_FLOAT_EQ(blur_result.brightness, 0.8f);
     EXPECT_FLOAT_EQ(blur_result.saturation, 1.3f);
+    EXPECT_FLOAT_EQ(blur_result.ignore_alpha, 0.2f);
 
     EXPECT_EQ(miracle_config_get_workspace_back_and_forth(&wrapper->config), false);
 

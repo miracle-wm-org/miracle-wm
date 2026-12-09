@@ -634,7 +634,8 @@ TEST_F(BlurConfigurationTest, ParsesAllFields)
                "  offset: 3.5\n"
                "  noise: 0.1\n"
                "  brightness: 0.9\n"
-               "  saturation: 1.5\n");
+               "  saturation: 1.5\n"
+               "  ignore_alpha: 0.25\n");
     auto const result = miracle::load_config(tmp_path.string());
     EXPECT_TRUE(result.errors.empty());
     EXPECT_FALSE(result.config.blur->enabled);
@@ -643,6 +644,16 @@ TEST_F(BlurConfigurationTest, ParsesAllFields)
     EXPECT_THAT(result.config.blur->noise, Eq(0.1f));
     EXPECT_THAT(result.config.blur->brightness, Eq(0.9f));
     EXPECT_THAT(result.config.blur->saturation, Eq(1.5f));
+    EXPECT_THAT(result.config.blur->ignore_alpha, Eq(0.25f));
+}
+
+TEST_F(BlurConfigurationTest, IgnoreAlphaOutOfRangeIsReportedAndClamped)
+{
+    write_yaml("blur:\n"
+               "  ignore_alpha: 2\n");
+    auto const result = miracle::load_config(tmp_path.string());
+    EXPECT_FALSE(result.errors.empty());
+    EXPECT_THAT(result.config.blur->ignore_alpha, Eq(1.f));
 }
 
 TEST_F(BlurConfigurationTest, PassesOutOfRangeIsReportedAndClamped)
@@ -672,7 +683,8 @@ TEST_F(BlurConfigurationTest, RoundTripsThroughSave)
         .offset = 1.5f,
         .noise = 0.f,
         .brightness = 1.2f,
-        .saturation = 0.8f
+        .saturation = 0.8f,
+        .ignore_alpha = 0.3f
     };
 
     ASSERT_TRUE(miracle::save_config(tmp_path.string(), config).success);

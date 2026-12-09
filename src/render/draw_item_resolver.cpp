@@ -18,8 +18,8 @@ along with this program.  If not, see <http://www.gnu.org/licenses/>.
 #define GLM_FORCE_RADIANS
 
 #include "draw_item_resolver.h"
-#include "compositor_state.h"
 #include "blur_math.h"
+#include "compositor_state.h"
 #include "config.h"
 #include "math_helpers.h"
 
@@ -145,6 +145,7 @@ void DrawItemResolver::resolve(
         if (group_placements.empty())
         {
             emit(*renderable, group, nullptr, new_group, viewport, out);
+            add_opaque_cover(*renderable, group);
             continue;
         }
 
@@ -187,6 +188,7 @@ std::optional<BlurItem> DrawItemResolver::resolve_blur(
     mg::Renderable const& renderable,
     Group const& group,
     SceneOverridePlacement const* placement,
+    bool first_in_group,
     float alpha) const
 {
     if (!blur_enabled || !blur::is_visible(alpha))
@@ -194,21 +196,59 @@ std::optional<BlurItem> DrawItemResolver::resolve_blur(
 
     // A window is blurred behind wherever it can be seen through: all of it
     // while it is drawn translucent...
+    //
+    // Only its first renderable is, as the rest of them (its subsurfaces) are
+    // drawn over its own translucent content, which must not be blurred.
     if (blur::is_translucent(alpha))
-        return BlurItem {};
+        return first_in_group ? std::optional<BlurItem> { BlurItem {} } : std::nullopt;
 
     // ...and otherwise wherever its own content has an alpha channel and its
-    // client has not declared it opaque. Windows and shell components such
-    // as panels are blurred this way, but not desktop backgrounds or the cursor.
+    // client has not declared it opaque. Windows, popups and shell components
+    // are blurred this way, but not the cursor.
     if (!group.blurs_content || !renderable.shaped())
         return std::nullopt;
 
     // The opaque region describes the buffer where it is committed, which
     // says nothing about it while a resize stretches it.
     if (group.resize && !placement)
-        return BlurItem {};
+        return first_in_group ? std::optional<BlurItem> { BlurItem {} } : std::nullopt;
 
-    return BlurItem { .opaque_region = renderable.opaque_region() };
+    // Every renderable of the surface is blurred behind, not only the first:
+    // popups and menus are often drawn into subsurfaces over an empty or
+    // transparent main surface. Where an earlier renderable of the same
+    // surface is opaque, what is behind is the window's own content, which is
+    // not blurred.
+    auto opaque_region = renderable.opaque_region();
+    if (!first_in_group && !placement && group.opaque_cover.size() > 0)
+    {
+        if (!opaque_region)
+            opaque_region = mir::geometry::Rectangles {};
+        for (auto const& rect : group.opaque_cover)
+            opaque_region->add(rect);
+    }
+
+    return BlurItem { .opaque_region = std::move(opaque_region) };
+}
+
+void DrawItemResolver::add_opaque_cover(mg::Renderable const& renderable, Group& group) const
+{
+    if (!blur_enabled || !group.blurs_content || group.resize || blur::is_translucent(renderable.alpha()))
+        return;
+
+    if (!renderable.shaped())
+    {
+        auto const clip = renderable.clip_area();
+        group.opaque_cover.add(clip
+                ? intersection_of(renderable.screen_position(), *clip)
+                : renderable.screen_position());
+        return;
+    }
+
+    if (auto const opaque_region = renderable.opaque_region())
+    {
+        for (auto const& rect : *opaque_region)
+            group.opaque_cover.add(rect);
+    }
 }
 
 std::optional<DrawItemResolver::GroupResize> DrawItemResolver::resolve_group_resize(
@@ -430,10 +470,7 @@ void DrawItemResolver::emit(
             item.shape_size = to_vec2(screen_position.size);
     }
 
-    // A window is blurred behind once, under its first renderable, which is
-    // also the one that carries the border.
-    if (first_in_group)
-        item.blur = resolve_blur(renderable, group, placement, alpha);
+    item.blur = resolve_blur(renderable, group, placement, first_in_group, alpha);
 
     if (first_in_group && needs_outline && group.surface)
     {
