@@ -15,7 +15,8 @@ You should have received a copy of the GNU General Public License
 along with this program.  If not, see <http://www.gnu.org/licenses/>.
 **/
 
-#include "sampler_registry.h"
+#include "render/sampler_registry.h"
+#include "stub_configuration.h"
 #include <algorithm>
 #include <gtest/gtest.h>
 
@@ -24,38 +25,35 @@ using namespace miracle;
 class SamplerRegistryTest : public testing::Test
 {
 public:
-    SamplerRegistry registry;
+    SamplerRegistry registry { std::make_shared<test::StubConfiguration>() };
 };
 
 TEST_F(SamplerRegistryTest, RegisterSinglePassWindowShaderYieldsOnePassEntry)
 {
-    auto id = registry.register_window_shader({ "vec4 sample_to_rgba(vec2 tc) { return vec4(1); }" });
-    ASSERT_EQ(registry.entries.size(), 1u);
-    ASSERT_EQ(registry.entries[0].id, id);
-    ASSERT_EQ(registry.entries[0].passes.size(), 1u);
+    auto id = registry.register_window_shader({ "vec4 effect(vec2 uv) { return vec4(1); }" });
+    ASSERT_EQ(registry.window_shader_pass_count(id), 1u);
 }
 
 TEST_F(SamplerRegistryTest, RegisterWindowShaderStoresAllPasses)
 {
     std::vector<std::string> passes = {
-        "vec4 sample_to_rgba(vec2 tc) { return texture2D(tex, tc); }",
-        "vec4 sample_to_rgba(vec2 tc) { return texture2D(tex, tc) * 0.5; }",
-        "vec4 sample_to_rgba(vec2 tc) { return texture2D(tex, tc); }",
+        "vec4 effect(vec2 uv) { return src(uv); }",
+        "vec4 effect(vec2 uv) { return src(uv) * 0.5; }",
+        "vec4 effect(vec2 uv) { return src(uv); }",
     };
     auto id = registry.register_window_shader(passes);
-    ASSERT_EQ(registry.entries.size(), 1u);
-    ASSERT_EQ(registry.entries[0].id, id);
-    ASSERT_EQ(registry.entries[0].passes.size(), 3u);
-    ASSERT_EQ(registry.entries[0].passes[0], passes[0]);
-    ASSERT_EQ(registry.entries[0].passes[1], passes[1]);
-    ASSERT_EQ(registry.entries[0].passes[2], passes[2]);
+    ASSERT_EQ(registry.window_shader_pass_count(id), 3u);
+    ASSERT_EQ(registry.window_shader_pass(id, 0), passes[0]);
+    ASSERT_EQ(registry.window_shader_pass(id, 1), passes[1]);
+    ASSERT_EQ(registry.window_shader_pass(id, 2), passes[2]);
+    ASSERT_FALSE(registry.window_shader_pass(id, 3).has_value());
 }
 
 TEST_F(SamplerRegistryTest, IdsAreMonotonicFromFive)
 {
-    auto id0 = registry.register_window_shader({ "vec4 sample_to_rgba(vec2 tc) { return vec4(1); }" });
-    auto id1 = registry.register_window_shader({ "vec4 sample_to_rgba(vec2 tc) { return vec4(0); }" });
-    auto id2 = registry.register_window_shader({ "vec4 sample_to_rgba(vec2 tc) { return vec4(0.5); }" });
+    auto id0 = registry.register_window_shader({ "vec4 effect(vec2 uv) { return vec4(1); }" });
+    auto id1 = registry.register_window_shader({ "vec4 effect(vec2 uv) { return vec4(0); }" });
+    auto id2 = registry.register_window_shader({ "vec4 effect(vec2 uv) { return vec4(0.5); }" });
     ASSERT_EQ(id0, 5);
     ASSERT_EQ(id1, 6);
     ASSERT_EQ(id2, 7);
@@ -63,48 +61,51 @@ TEST_F(SamplerRegistryTest, IdsAreMonotonicFromFive)
 
 TEST_F(SamplerRegistryTest, MultipleRegistrationsAccumulate)
 {
+    std::vector<uint8_t> ids;
     for (int i = 0; i < 8; ++i)
-        registry.register_window_shader({ "vec4 sample_to_rgba(vec2 tc) { return vec4(1); }" });
-    ASSERT_EQ(registry.entries.size(), 8u);
+        ids.push_back(registry.register_window_shader({ "vec4 effect(vec2 uv) { return vec4(1); }" }));
+    for (auto id : ids)
+        ASSERT_EQ(registry.window_shader_pass_count(id), 1u);
 }
 
 TEST_F(SamplerRegistryTest, RemoveShadersForPluginRemovesOnlyMatchingEntries)
 {
-    auto id_a = registry.register_window_shader({ "vec4 sample_to_rgba(vec2 tc) { return vec4(1); }" }, 1u);
-    auto id_b = registry.register_window_shader({ "vec4 sample_to_rgba(vec2 tc) { return vec4(0); }" }, 2u);
-    auto id_a2 = registry.register_window_shader({ "vec4 sample_to_rgba(vec2 tc) { return vec4(0.5); }" }, 1u);
+    auto id_a = registry.register_window_shader({ "vec4 effect(vec2 uv) { return vec4(1); }" }, 1u);
+    auto id_b = registry.register_window_shader({ "vec4 effect(vec2 uv) { return vec4(0); }" }, 2u);
+    auto id_a2 = registry.register_window_shader({ "vec4 effect(vec2 uv) { return vec4(0.5); }" }, 1u);
 
     auto removed = registry.remove_shaders_for_plugin(1u);
 
     ASSERT_EQ(removed.size(), 2u);
     ASSERT_NE(std::find(removed.begin(), removed.end(), id_a), removed.end());
     ASSERT_NE(std::find(removed.begin(), removed.end(), id_a2), removed.end());
-    ASSERT_EQ(registry.entries.size(), 1u);
-    ASSERT_EQ(registry.entries[0].id, id_b);
+    ASSERT_FALSE(registry.window_shader_pass_count(id_a).has_value());
+    ASSERT_FALSE(registry.window_shader_pass_count(id_a2).has_value());
+    ASSERT_EQ(registry.window_shader_pass_count(id_b), 1u);
 }
 
 TEST_F(SamplerRegistryTest, RemoveShadersForPluginLeavesUnownedEntries)
 {
-    auto id_unowned = registry.register_window_shader({ "vec4 sample_to_rgba(vec2 tc) { return vec4(1); }" });
-    registry.register_window_shader({ "vec4 sample_to_rgba(vec2 tc) { return vec4(0); }" }, 3u);
+    auto id_unowned = registry.register_window_shader({ "vec4 effect(vec2 uv) { return vec4(1); }" });
+    auto id_owned = registry.register_window_shader({ "vec4 effect(vec2 uv) { return vec4(0); }" }, 3u);
 
     auto removed = registry.remove_shaders_for_plugin(3u);
 
     ASSERT_EQ(removed.size(), 1u);
-    ASSERT_EQ(registry.entries.size(), 1u);
-    ASSERT_EQ(registry.entries[0].id, id_unowned);
+    ASSERT_FALSE(registry.window_shader_pass_count(id_owned).has_value());
+    ASSERT_EQ(registry.window_shader_pass_count(id_unowned), 1u);
 
     // An unowned shader is never removed by any plugin unload.
     auto removed_none = registry.remove_shaders_for_plugin(0u);
     ASSERT_TRUE(removed_none.empty());
-    ASSERT_EQ(registry.entries.size(), 1u);
+    ASSERT_EQ(registry.window_shader_pass_count(id_unowned), 1u);
 }
 
 TEST_F(SamplerRegistryTest, IdsStayMonotonicAfterRemoval)
 {
-    auto id0 = registry.register_window_shader({ "vec4 sample_to_rgba(vec2 tc) { return vec4(1); }" }, 1u);
+    auto id0 = registry.register_window_shader({ "vec4 effect(vec2 uv) { return vec4(1); }" }, 1u);
     registry.remove_shaders_for_plugin(1u);
-    auto id1 = registry.register_window_shader({ "vec4 sample_to_rgba(vec2 tc) { return vec4(0); }" }, 1u);
+    auto id1 = registry.register_window_shader({ "vec4 effect(vec2 uv) { return vec4(0); }" }, 1u);
     ASSERT_EQ(id0, 5);
     ASSERT_EQ(id1, 6);
 }
@@ -119,8 +120,8 @@ TEST_F(SamplerRegistryTest, ScreenShaderIsEmptyByDefault)
 TEST_F(SamplerRegistryTest, SetScreenShaderStoresPassesAndBumpsGeneration)
 {
     std::vector<std::string> const passes = {
-        "vec4 sample_to_rgba(vec2 tc) { return texture2D(tex, tc); }",
-        "vec4 sample_to_rgba(vec2 tc) { return texture2D(tex, tc) * 0.5; }",
+        "vec4 effect(vec2 uv) { return src(uv); }",
+        "vec4 effect(vec2 uv) { return src(uv) * 0.5; }",
     };
     registry.set_screen_shader(passes, 1u);
 
@@ -134,7 +135,7 @@ TEST_F(SamplerRegistryTest, SetScreenShaderStoresPassesAndBumpsGeneration)
 
 TEST_F(SamplerRegistryTest, ClearScreenShaderResetsPassesAndBumpsGeneration)
 {
-    registry.set_screen_shader(std::vector<std::string> { "vec4 sample_to_rgba(vec2 tc) { return vec4(1); }" }, 1u);
+    registry.set_screen_shader(std::vector<std::string> { "vec4 effect(vec2 uv) { return vec4(1); }" }, 1u);
     registry.set_screen_shader(std::nullopt, 1u);
 
     auto state = registry.screen_shader_state();
@@ -144,7 +145,7 @@ TEST_F(SamplerRegistryTest, ClearScreenShaderResetsPassesAndBumpsGeneration)
 
 TEST_F(SamplerRegistryTest, RemoveShadersForPluginClearsOwnedScreenShader)
 {
-    registry.set_screen_shader(std::vector<std::string> { "vec4 sample_to_rgba(vec2 tc) { return vec4(1); }" }, 1u);
+    registry.set_screen_shader(std::vector<std::string> { "vec4 effect(vec2 uv) { return vec4(1); }" }, 1u);
     registry.remove_shaders_for_plugin(1u);
 
     auto state = registry.screen_shader_state();
@@ -154,7 +155,7 @@ TEST_F(SamplerRegistryTest, RemoveShadersForPluginClearsOwnedScreenShader)
 
 TEST_F(SamplerRegistryTest, RemoveShadersForPluginLeavesScreenShaderOwnedByOther)
 {
-    std::vector<std::string> const passes = { "vec4 sample_to_rgba(vec2 tc) { return vec4(1); }" };
+    std::vector<std::string> const passes = { "vec4 effect(vec2 uv) { return vec4(1); }" };
     registry.set_screen_shader(passes, 1u);
     registry.remove_shaders_for_plugin(2u);
 
@@ -166,24 +167,24 @@ TEST_F(SamplerRegistryTest, RemoveShadersForPluginLeavesScreenShaderOwnedByOther
 
 TEST_F(SamplerRegistryTest, GeometryShaderSourceIsRetrievableById)
 {
-    auto const id = registry.register_window_geometry_shader("#version 320 es\nvoid main() {}\n");
+    auto const id = registry.register_window_geometry_shader("layout(triangles) in;\nlayout(triangle_strip, max_vertices = 3) out;\nvoid main() {}\n");
     auto const source = registry.geometry_shader_source(id);
     ASSERT_TRUE(source.has_value());
-    ASSERT_EQ(*source, "#version 320 es\nvoid main() {}\n");
+    ASSERT_EQ(*source, "layout(triangles) in;\nlayout(triangle_strip, max_vertices = 3) out;\nvoid main() {}\n");
     ASSERT_FALSE(registry.geometry_shader_source(id + 1).has_value());
 }
 
 TEST_F(SamplerRegistryTest, GeometryShadersShareIdsWithWindowShaders)
 {
-    auto const window_id = registry.register_window_shader({ "vec4 sample_to_rgba(vec2 tc) { return vec4(1); }" });
-    auto const geometry_id = registry.register_window_geometry_shader("void main() {}");
+    auto const window_id = registry.register_window_shader({ "vec4 effect(vec2 uv) { return vec4(1); }" });
+    auto const geometry_id = registry.register_window_geometry_shader("layout(triangles) in;\nlayout(triangle_strip, max_vertices = 3) out;\nvoid main() {}\n");
     ASSERT_NE(window_id, geometry_id);
 }
 
 TEST_F(SamplerRegistryTest, RemoveShadersForPluginRemovesItsGeometryShaders)
 {
-    auto const owned = registry.register_window_geometry_shader("void main() {}", 1u);
-    auto const other = registry.register_window_geometry_shader("void main() {}", 2u);
+    auto const owned = registry.register_window_geometry_shader("layout(triangles) in;\nlayout(triangle_strip, max_vertices = 3) out;\nvoid main() {}\n", 1u);
+    auto const other = registry.register_window_geometry_shader("layout(triangles) in;\nlayout(triangle_strip, max_vertices = 3) out;\nvoid main() {}\n", 2u);
 
     auto const removed = registry.remove_shaders_for_plugin(1u);
 

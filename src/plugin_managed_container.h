@@ -19,7 +19,7 @@ along with this program.  If not, see <http://www.gnu.org/licenses/>.
 #define MIRACLE_PLUGIN_MANAGED_CONTAINER
 
 #include "container_effect.h"
-#include "render_data_manager.h"
+#include "render/render_data_manager.h"
 #include "window_container.h"
 #include "window_controller.h"
 

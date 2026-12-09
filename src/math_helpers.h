@@ -18,7 +18,7 @@ along with this program.  If not, see <http://www.gnu.org/licenses/>.
 #ifndef MIRACLE_WM_MATH_HELPERS_H
 #define MIRACLE_WM_MATH_HELPERS_H
 
-#include "tessellation_helpers.h"
+#include "render/tessellation_helpers.h"
 
 #include <mir/geometry/rectangle.h>
 #include <optional>

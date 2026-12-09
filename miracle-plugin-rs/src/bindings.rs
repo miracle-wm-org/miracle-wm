@@ -565,7 +565,7 @@ pub const miracle_shader_uniform_type_miracle_shader_uniform_type_mat4:
     miracle_shader_uniform_type = 5;
 #[doc = " The GLSL type of a uniform set with #miracle_window_set_shader_uniform."]
 pub type miracle_shader_uniform_type = ::std::os::raw::c_uint;
-#[doc = " A single shader-pass descriptor used with #miracle_register_window_sample_to_rgba."]
+#[doc = " A single shader-pass descriptor used with #miracle_register_window_shader."]
 #[repr(C)]
 #[derive(Debug, Copy, Clone)]
 pub struct miracle_shader_pass_t {

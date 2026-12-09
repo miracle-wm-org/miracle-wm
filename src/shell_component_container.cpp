@@ -19,7 +19,7 @@ along with this program.  If not, see <http://www.gnu.org/licenses/>.
 
 #include "compositor_state.h"
 #include "output_manager.h"
-#include "render_data_manager.h"
+#include "render/render_data_manager.h"
 #include "window_helpers.h"
 #include "window_controller.h"
 #include <mir/scene/session.h>

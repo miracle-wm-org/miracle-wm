@@ -25,8 +25,8 @@ along with this program.  If not, see <http://www.gnu.org/licenses/>.
 #include "output_listener.h"
 #include "parent_background_internal_client.h"
 #include "policy.h"
-#include "renderer.h"
-#include "sampler_registry.h"
+#include "render/renderer.h"
+#include "render/sampler_registry.h"
 #include "session_lock_observer.h"
 #include "version.h"
 #include "wlr-ouput-management-unstable-v1.h"
@@ -107,7 +107,6 @@ int main(int argc, char const* argv[])
     PRINT_OPENING_MESSAGE(MIRACLE_VERSION_STRING);
     MirRunner runner { argc, argv };
     auto compositor_state = std::make_shared<miracle::CompositorState>();
-    auto sampler_registry = std::make_shared<miracle::SamplerRegistry>();
     auto output_listener = std::make_shared<miracle::OutputListenerMultiplexer>();
     auto display_config = std::make_shared<miracle::DisplayConfig>();
     auto session_lock_observer_registrar = std::make_shared<miracle::SessionLockObserverRegistrar>();
@@ -123,6 +122,7 @@ int main(int argc, char const* argv[])
 
     auto config_observer_registrar = std::make_shared<miracle::ConfigObserverRegistrar>();
     auto config = std::make_shared<miracle::FilesystemConfiguration>(config_observer_registrar);
+    auto sampler_registry = std::make_shared<miracle::SamplerRegistry>(config);
     // Read cursor theme early, before run_with(), because miral::CursorTheme is immutable
     // and must be constructed at startup. We read from the default config path here.
     // Note: if --config is passed, that custom path is not used for this early read.

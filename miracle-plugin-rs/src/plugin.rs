@@ -457,16 +457,31 @@ pub fn cancel_custom_animation(animation_id: u32) -> Result<(), ()> {
 
 /// Register a multi-pass GLSL shader with the compositor.
 ///
-/// Each element of `passes` is a complete `sample_to_rgba(vec2 texcoord)` function.
-/// The compositor chains them so that pass *i* samples the output of pass *i-1*:
+/// Each element of `passes` is a piece of GLSL ES 3.20 that defines
+/// `vec4 effect(vec2 uv)`, which returns the color at a texture coordinate. A pass
+/// never sees a sampler, and must not have a `#version` line or a `main`. Instead,
+/// the compositor provides:
 ///
-/// - **Pass 0** — `tex` is the window's content texture; `tex_source` is the same.
-/// - **Pass i (i > 0)** — `tex` is the output of pass *i-1*; `tex_source` is
-///   always the original window content, useful for combining a processed result
-///   with the untouched original (e.g. bloom = blur + original).
-/// - **Final pass** — the alpha mask, rounded-corner SDF, and window transform are
-///   applied after `sample_to_rgba` returns, exactly as with a single-pass shader.
-/// - `surfaceSize` (the window size in pixels) is available in every pass.
+/// ```glsl
+/// vec4 src(vec2 uv);            // the output of the previous pass, or the original for the first pass
+/// vec4 original(vec2 uv);       // the window's content, untouched
+/// uniform vec2 u_size;          // the size of the window's content, in pixels
+/// uniform float u_time;         // seconds since the compositor started
+/// uniform float u_time_of_day;  // seconds since local midnight
+/// ```
+///
+/// The compositor chains the passes so that pass *i* reads the output of pass
+/// *i-1* with `src`:
+///
+/// - **Pass 0** — `src` and `original` both read the window's content.
+/// - **Pass i (i > 0)** — `src` reads the output of pass *i-1*; `original` still
+///   reads the window's content, useful for combining a processed result with
+///   the untouched original (e.g. bloom = blur + original).
+/// - **Final pass** — the alpha, rounded corners, and window transform are
+///   applied to what `effect` returns, exactly as with a single-pass shader.
+///
+/// A pass may also declare any uniforms set with
+/// [`crate::window::Window::set_shader_uniform`].
 ///
 /// Returns the shader ID on success (pass to [`crate::window::Window::set_shader`]),
 /// or `None` if registration failed.
@@ -479,7 +494,7 @@ pub fn register_window_shader(passes: &[&str]) -> Option<u8> {
         .collect();
     let handle = unsafe { miracle_get_plugin_handle() };
     let result = unsafe {
-        crate::host::miracle_register_window_sample_to_rgba(
+        crate::host::miracle_register_window_shader(
             handle as i32,
             descriptors.as_ptr() as i32,
             passes.len() as i32,
@@ -494,33 +509,49 @@ pub fn register_window_shader(passes: &[&str]) -> Option<u8> {
 
 /// Register a geometry shader with the compositor.
 ///
-/// `source` is a complete GLSL ES 3.20 geometry shader. It runs between the
+/// `source` is the body of a GLSL ES 3.20 geometry shader. It runs between the
 /// compositor's vertex and fragment stages, for both the window content and its
-/// border, and must follow this interface:
+/// border. It holds the layout qualifiers and `main`, and must not have a
+/// `#version` line:
 ///
 /// ```glsl
-/// #version 320 es
 /// layout(triangles) in;
 /// layout(triangle_strip, max_vertices = N) out;
 ///
-/// in vec2 v_texcoord[];          // pass through, interpolated, to g_texcoord
-/// in vec2 v_local[];             // [0, 1] across the window, (0, 0) at the top left
-/// in vec4 v_world[];             // position in screen pixels
-/// out vec2 g_texcoord;
+/// void main() {
+///     for (int i = 0; i < 3; ++i)
+///         emit(v_in[i].world, v_in[i].uv, v_in[i].local);
+///     EndPrimitive();
+/// }
+/// ```
 ///
-/// uniform mat4 u_world_to_clip;  // gl_Position = u_world_to_clip * world
-/// uniform vec2 u_window_size;    // window size in pixels
+/// The compositor provides:
+///
+/// ```glsl
+/// in Varyings {
+///     vec2 uv;     // pass through, interpolated
+///     vec2 local;  // [0, 1] across the window, (0, 0) at the top left
+///     vec4 world;  // position in screen pixels
+/// } v_in[];
+///
+/// // Emits a vertex at a position in screen pixels.
+/// void emit(vec4 world, vec2 uv, vec2 local);
+///
+/// uniform mat4 u_world_to_clip;  // what emit() projects with
+/// uniform vec4 u_window_rect;    // xy: top left of the window, zw: its size, in pixels
+/// uniform float u_time;          // seconds since the compositor started
+/// uniform float u_time_of_day;   // seconds since local midnight
 /// ```
 ///
 /// It may also declare any uniforms set with
 /// [`crate::window::Window::set_shader_uniform`].
 ///
 /// The content and the border only line up if the displacement is a function of
-/// `v_local`, `v_world` and the uniforms alone. Displaced vertices may leave the
+/// `local`, `world` and the uniforms alone. Displaced vertices may leave the
 /// window's bounds.
 ///
-/// Geometry shaders require an OpenGL ES 3.2 context. Without one, or if the shader
-/// fails to compile, the compositor logs a warning and draws the window without it.
+/// If the shader fails to compile, the compositor logs a warning and draws the
+/// window without it.
 ///
 /// Returns the shader ID on success (pass to
 /// [`crate::window::Window::set_geometry_shader`]), or `None` if registration failed.
@@ -543,13 +574,12 @@ pub fn register_window_geometry_shader(source: &str) -> Option<u8> {
 
 /// Set or clear the full-screen (output) shader.
 ///
-/// Each element of `passes` is a complete `vec4 sample_to_rgba(in vec2 texcoord)`
-/// GLSL function applied as a post-process over the whole composited output.
-/// Like [`register_window_shader`] the passes are chained: pass *i* reads pass
-/// *i-1*'s output as `tex`, `tex_source` is always the original screen content,
-/// and `surfaceSize` is the output size in pixels. Two optional time uniforms
-/// are also available: `time` (seconds since the compositor started) and
-/// `timeOfDay` (seconds since local midnight). Pass an empty slice to clear the
+/// Each element of `passes` defines `vec4 effect(vec2 uv)` and is applied as a
+/// post-process over the whole composited output. The contract is the same as
+/// for [`register_window_shader`], and the passes are chained in the same way:
+/// `src` reads the output of the previous pass, `original` always reads the
+/// composited output, and `u_size` is the size of the output in pixels. Pass an
+/// empty slice to clear the
 /// shader and revert to the configured `output_filter.shader_path`.
 ///
 /// The plugin's screen shader overrides the config path until cleared or the

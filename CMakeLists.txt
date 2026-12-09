@@ -162,16 +162,20 @@ add_library(miracle-wm-implementation STATIC
         src/leaf_container.cpp
         src/parent_container.cpp
         src/window_manager_tools_window_controller.cpp
-        src/renderer.cpp
-        src/blur.cpp
-        src/tessellation_helpers.cpp
+        src/render/renderer.cpp
+        src/render/pass_chain.cpp
+        src/render/draw_item_resolver.cpp
+        src/render/render_passes.cpp
+        src/render/blur_pass.cpp
+        src/render/tessellation_helpers.cpp
         src/ipc_command.cpp
         src/ipc_command_executor.cpp
-        src/render_data_manager.cpp
-        src/shader_uniform.cpp
+        src/render/render_data_manager.cpp
+        src/render/shader_uniform.cpp
         src/animator.cpp
         src/animation.cpp
-        src/program_factory.cpp
+        src/render/program_cache.cpp
+        src/render/shader_modules.cpp
         src/mode_observer.cpp
         src/session_lock_observer.cpp
         src/shell_component_container.cpp
@@ -187,7 +191,7 @@ add_library(miracle-wm-implementation STATIC
         src/resize_service.cpp
         src/forwarding_surface.cpp
         src/dying_surface_manager.cpp
-        src/shader_2d.cpp
+        src/render/shader_2d.cpp
         src/wlr-output-management-unstable-v1_wrapper.cpp
         src/wlr-ouput-management-unstable-v1.cpp
         src/output_listener.cpp
@@ -208,7 +212,7 @@ add_library(miracle-wm-implementation STATIC
         src/collection_container.h src/collection_container.cpp
         src/container_effect.h src/container_effect.cpp
         src/window_container.cpp src/window_container.h
-        src/sampler_registry.h src/sampler_registry.cpp
+        src/render/sampler_registry.h src/render/sampler_registry.cpp
         src/scene_override.cpp src/scene_override.h
         src/overview_controller.cpp src/overview_controller.h
         src/carousel_layout.cpp src/carousel_layout.h
@@ -216,6 +220,7 @@ add_library(miracle-wm-implementation STATIC
         src/overview_scene_override_delegate.h
         src/workspace_preview.cpp src/workspace_preview.h
         src/occlusion_bypass.cpp src/occlusion_bypass.h
+        src/render/gl_raii.h
 )
 
 # The plugin module is a dlopen()'d helper rather than a public
@@ -261,6 +266,10 @@ target_precompile_headers(miracle-wm-implementation PRIVATE
         # PCRE2
         <jpcre2.h>
         <pcre2.h>
+)
+
+target_include_directories(miracle-wm-implementation PUBLIC
+        ${PROJECT_SOURCE_DIR}/src
 )
 
 target_include_directories(miracle-wm-implementation PUBLIC SYSTEM

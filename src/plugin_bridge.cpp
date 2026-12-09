@@ -27,7 +27,7 @@ along with this program.  If not, see <http://www.gnu.org/licenses/>.
 #include "parent_container.h"
 #include "plugin_managed_container.h"
 #include "plugin_manager.h"
-#include "shader_uniform.h"
+#include "render/shader_uniform.h"
 #include "window_container.h"
 #include "window_controller.h"
 #include "workspace_manager.h"
