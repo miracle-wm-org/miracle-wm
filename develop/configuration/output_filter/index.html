@@ -3071,9 +3071,8 @@
 <p>Here is the corresponding shader file:</p>
 <div class="highlight"><pre><span></span><code><span class="c1">// ~/.config/miracle-wm/shaders/filters/grayscale.frag</span>
 
-<span class="n">uniform</span><span class="w"> </span><span class="n">sampler2D</span><span class="w"> </span><span class="n">tex</span><span class="p">;</span>
-<span class="n">vec4</span><span class="w"> </span><span class="nf">sample_to_rgba</span><span class="p">(</span><span class="n">in</span><span class="w"> </span><span class="n">vec2</span><span class="w"> </span><span class="n">texcoord</span><span class="p">)</span><span class="w"> </span><span class="p">{</span>
-<span class="w">    </span><span class="n">vec4</span><span class="w"> </span><span class="n">col</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="n">texture2D</span><span class="p">(</span><span class="n">tex</span><span class="p">,</span><span class="w"> </span><span class="n">texcoord</span><span class="p">);</span>
+<span class="n">vec4</span><span class="w"> </span><span class="nf">effect</span><span class="p">(</span><span class="n">vec2</span><span class="w"> </span><span class="n">uv</span><span class="p">)</span><span class="w"> </span><span class="p">{</span>
+<span class="w">    </span><span class="n">vec4</span><span class="w"> </span><span class="n">col</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="n">src</span><span class="p">(</span><span class="n">uv</span><span class="p">);</span>
 <span class="w">    </span><span class="kt">float</span><span class="w"> </span><span class="n">s</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="p">(</span><span class="n">col</span><span class="p">[</span><span class="mi">0</span><span class="p">]</span><span class="w"> </span><span class="o">+</span><span class="w"> </span><span class="n">col</span><span class="p">[</span><span class="mi">1</span><span class="p">]</span><span class="w"> </span><span class="o">+</span><span class="w"> </span><span class="n">col</span><span class="p">[</span><span class="mi">2</span><span class="p">])</span><span class="w"> </span><span class="o">/</span><span class="w"> </span><span class="mf">3.0</span><span class="p">;</span>
 <span class="w">    </span><span class="k">return</span><span class="w"> </span><span class="n">vec4</span><span class="p">(</span><span class="n">s</span><span class="p">,</span><span class="w"> </span><span class="n">s</span><span class="p">,</span><span class="w"> </span><span class="n">s</span><span class="p">,</span><span class="w"> </span><span class="n">col</span><span class="p">[</span><span class="mi">3</span><span class="p">]);</span>
 <span class="p">}</span>
@@ -3088,21 +3087,48 @@
 <dd>
 <p><small>required</small> <strong>type:</strong> String (filesystem path)</p>
 <p>Path to the fragment shader code for this filter. Tildes (<code>~</code>) are respected and will resolve to the appropriate home directory. Shaders can be placed in any directory.</p>
-<p>The shader must specify a function named <code>sample_to_rgba</code> with the following signature:</p>
-<div class="highlight"><pre><span></span><code><span class="c1">// The 'tex' uniform must be manually provided by the shader author.</span>
-<span class="c1">// This is the texture for the output.</span>
-<span class="n">uniform</span><span class="w"> </span><span class="n">sampler2D</span><span class="w"> </span><span class="n">tex</span><span class="p">;</span>
-
-<span class="c1">// This method takes in a texture coordinate and expects the user</span>
-<span class="c1">// to output a color. Note that this texture corresponds to a corner</span>
-<span class="c1">// of the screen, not an individual window.</span>
-<span class="n">vec4</span><span class="w"> </span><span class="nf">sample_to_rgba</span><span class="p">(</span><span class="n">in</span><span class="w"> </span><span class="n">vec2</span><span class="w"> </span><span class="n">texcoord</span><span class="p">)</span><span class="w"> </span><span class="p">{</span>
-<span class="w">    </span><span class="n">vec4</span><span class="w"> </span><span class="n">originalColor</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="n">texture2D</span><span class="p">(</span><span class="n">tex</span><span class="p">,</span><span class="w"> </span><span class="n">texcoord</span><span class="p">);</span>
+<p>The shader is written in GLSL ES 3.20 and must define a function named <code>effect</code> with the following signature:</p>
+<div class="highlight"><pre><span></span><code><span class="c1">// This method takes in a texture coordinate and expects the user</span>
+<span class="c1">// to output a color. Note that the coordinate is relative to the</span>
+<span class="c1">// whole output, not an individual window.</span>
+<span class="n">vec4</span><span class="w"> </span><span class="nf">effect</span><span class="p">(</span><span class="n">vec2</span><span class="w"> </span><span class="n">uv</span><span class="p">)</span><span class="w"> </span><span class="p">{</span>
+<span class="w">    </span><span class="n">vec4</span><span class="w"> </span><span class="n">originalColor</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="n">src</span><span class="p">(</span><span class="n">uv</span><span class="p">);</span>
 <span class="w">    </span><span class="c1">/// Do some changes on the color...</span>
 <span class="w">    </span><span class="k">return</span><span class="w"> </span><span class="n">vec4</span><span class="p">(...);</span><span class="w">  </span><span class="c1">/// Return a new color</span>
 <span class="p">}</span>
 </code></pre></div>
-<p>Miracle will call this method to resolve the color.</p>
+<p>Miracle will call this method to resolve the color. The shader must not have a <code>#version</code> line or a <code>main</code> function.</p>
+<p>The following are available to the shader:</p>
+<table>
+<thead>
+<tr>
+<th>Name</th>
+<th>Description</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>vec4 src(vec2 uv)</code></td>
+<td>The color of the output at a texture coordinate</td>
+</tr>
+<tr>
+<td><code>vec4 original(vec2 uv)</code></td>
+<td>The same as <code>src</code> for a filter loaded from this file</td>
+</tr>
+<tr>
+<td><code>uniform vec2 u_size</code></td>
+<td>The size of the output in pixels</td>
+</tr>
+<tr>
+<td><code>uniform float u_time</code></td>
+<td>Seconds since Miracle started</td>
+</tr>
+<tr>
+<td><code>uniform float u_time_of_day</code></td>
+<td>Seconds since local midnight</td>
+</tr>
+</tbody>
+</table>
 <p>The shader will automatically reload when it is changed. If the shader fails to compile for whatever reason (e.g., bad path or poor program), then the error will be logged to the console and Miracle will use the default shader instead.</p>
 <p>Miracle ships a number of default shaders that are installed in <code>/usr/share/miracle-wm/shaders/output_filter</code>.</p>
 </dd>
