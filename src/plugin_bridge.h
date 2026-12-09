@@ -21,7 +21,7 @@ along with this program.  If not, see <http://www.gnu.org/licenses/>.
 #include "../miracle-plugin-rs/plugin.h"
 #include "animation.h"
 #include "compositor_state.h"
-#include "sampler_registry.h"
+#include "render/sampler_registry.h"
 #include "window_id_map.h"
 #include <functional>
 #include <miral/application_info.h>

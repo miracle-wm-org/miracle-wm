@@ -421,7 +421,7 @@ impl Window {
 
     /// Set the custom shader applied to this window.
     ///
-    /// Pass `Some(id)` with the ID returned by `register_window_sample_to_rgba` to activate
+    /// Pass `Some(id)` with the ID returned by `register_window_shader` to activate
     /// the shader, or `None` to clear any custom shader and revert to default rendering.
     pub fn set_shader(&self, shader_id: Option<u8>) -> Result<(), ()> {
         let id = shader_id.map(|id| id as i32).unwrap_or(-1);
@@ -445,7 +445,7 @@ impl Window {
     ///
     /// Shaders that do not declare `name`, or that declare it with another type, ignore it.
     /// A window may have at most 16 uniforms, and names may be at most 64 bytes long. Names
-    /// that the compositor sets itself (e.g. `u_world_to_clip`, `alpha`) and those starting
+    /// that the compositor sets itself (e.g. `u_world_to_clip`, `u_alpha`) and those starting
     /// with `gl_` are rejected.
     pub fn set_shader_uniform(&self, name: &str, value: ShaderUniform) -> Result<(), ()> {
         let (ty, values) = value.to_raw();

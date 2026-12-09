@@ -43,8 +43,8 @@ public:
     explicit SamplerRegistry(std::shared_ptr<Config> config);
 
     /// Register a per-window fragment shader and return its unique id. Each
-    /// element of \p passes is a complete `sample_to_rgba`. Passes are chained
-    /// (pass i reads pass i-1's output).
+    /// element of \p passes defines `vec4 effect(vec2 uv)`; see [PassChain] for
+    /// what it can use. Passes are chained (pass i reads pass i-1's output).
     uint8_t register_window_shader(
         std::vector<std::string> passes,
         std::optional<uint32_t> plugin_handle = std::nullopt);
@@ -93,8 +93,8 @@ private:
 
     /// A registered per-window geometry shader. Unlike fragment shaders these
     /// are single-source. The geometry stage runs once between the host's
-    /// vertex and fragment stages. `source` is a complete GLSL ES 3.20
-    /// geometry shader.
+    /// vertex and fragment stages. `source` is the body of a GLSL ES 3.20
+    /// geometry shader; see [shader_modules::geometry_source].
     struct GeometryEntry
     {
         uint8_t id;

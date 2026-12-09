@@ -26,22 +26,29 @@ namespace
 {
 /// Uniforms that the compositor sets on the programs it draws windows with.
 constexpr std::string_view reserved_names[] = {
+    // The planes of a client buffer
     "tex",
-    "tex_source",
-    "center",
-    "display_transform",
-    "workspace_transform",
-    "transform",
-    "screen_to_gl_coords",
-    "alpha",
-    "surfaceSize",
-    "border_transform",
-    "borderColor",
-    "borderRadius",
-    "borderWidth",
+    // The Frame block
     "u_world_to_clip",
+    "u_time",
+    "u_time_of_day",
+    // The place slot
+    "u_transform",
+    "u_workspace_transform",
+    "u_center",
     "u_window_rect",
-    "u_window_size",
+    "u_border_transform",
+    // The sample slot
+    "u_src",
+    "u_original",
+    "u_src_uv",
+    "u_original_uv",
+    // The shape and output slots
+    "u_size",
+    "u_alpha",
+    "u_corner_radius",
+    "u_border_color",
+    "u_border_width",
 };
 
 bool is_identifier_start(char c)

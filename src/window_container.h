@@ -20,7 +20,7 @@ along with this program.  If not, see <http://www.gnu.org/licenses/>.
 
 #include "container.h"
 #include "container_effect.h"
-#include "shader_uniform.h"
+#include "render/shader_uniform.h"
 #include <atomic>
 #include <optional>
 #include <string>
