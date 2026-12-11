@@ -37,6 +37,7 @@ along with this program.  If not, see <http://www.gnu.org/licenses/>.
 #include <xkbcommon/xkbcommon-keysyms.h>
 
 #include <filesystem>
+#include <fstream>
 #include <gmock/gmock.h>
 #include <gtest/gtest.h>
 #include <nlohmann/json.hpp>
@@ -246,25 +247,39 @@ TEST_F(DoubleWindowPolicyTest, CanRemoveOutputWithContainersOnIt)
     ipc_close_socket(socket_fd);
 }
 
-TEST_F(DoubleWindowPolicyTest, CanRemoveALlOutputsAndReAddOne)
+TEST_F(DoubleWindowPolicyTest, CanRemoveAllOutputsAndReAddOne)
 {
+    // Setup: Create a new window and sanity check that it is on workspace 2
     auto const app = open_application("test");
     miral::WindowSpecification spec;
     auto const window = create_window(app, spec);
     auto const container = compositor_state->windows()[0].lock();
-    update_outputs(output_configs_from_output_rectangles({}));
+    EXPECT_THAT(container->get_workspace()->num(), Eq(2));
 
+    // Act: Remove all outputs and then re-add a single, smaller output
+    update_outputs(output_configs_from_output_rectangles({}));
     update_outputs(output_configs_from_output_rectangles({
         mir::geometry::Rectangle { { 0, 0 }, { 400, 300 } }
     }));
 
+    // Workspace 1 is moved off of the first removed output and focused, which hides
+    // workspace 2. Hidden workspaces defer their resize until they are shown again,
+    // so navigate back to workspace 2 to apply it.
+    auto const socket_path = get_socketpath();
+    auto const socket_fd = ipc_open_socket(socket_path);
+    std::string const focus_payload = "workspace --no-auto-back-and-forth 2";
+    uint32_t focus_payload_len = static_cast<uint32_t>(focus_payload.size());
+    ipc_single_command(socket_fd, IPC_COMMAND, focus_payload.c_str(), &focus_payload_len);
+
+    // Expect: that the container fills the new output
     EXPECT_THAT(container->get_logical_area(), Eq(mir::geometry::Rectangle {
                                                    { 0,   0   },
                                                    { 400, 300 }
     }));
+    ipc_close_socket(socket_fd);
 }
 
-TEST_F(DoubleWindowPolicyTest, shell_window_without_output_is_placed_on_focused_output)
+TEST_F(DoubleWindowPolicyTest, ShellWindowWithoutOutputIsPlacedOnFocusedOutput)
 {
     // The two outputs declared in DoubleWindowPolicyTest::get_initial_output_configs().
     mir::geometry::Rectangle const left_output_area {
@@ -337,7 +352,7 @@ TEST_F(DoubleWindowPolicyTest, shell_window_without_output_is_placed_on_focused_
     EXPECT_THAT(tools().info_for(left_window).output_id(), Eq(*output_id_for_area(left_output_area)));
 }
 
-TEST_F(SingleWindowPolicyTest, can_move_container_to_workspace_that_doesnt_have_containers)
+TEST_F(SingleWindowPolicyTest, CanMoveContainerToWorkspaceThatDoesntHaveContainers)
 {
     {
         // Move to workspace 1
@@ -381,7 +396,7 @@ TEST_F(SingleWindowPolicyTest, can_move_container_to_workspace_that_doesnt_have_
     auto const window2 = create_window(app, spec);
 
     {
-        // Move to workspace 1
+        // Move back to workspace 1 (selecting the current workspace again goes back-and-forth)
         std::chrono::nanoseconds const event_timestamp = std::chrono::system_clock::now().time_since_epoch();
         MirKeyboardAction const action { mir_keyboard_action_down };
         xkb_keysym_t const keysym { XKB_KEY_2 };
@@ -400,10 +415,11 @@ TEST_F(SingleWindowPolicyTest, can_move_container_to_workspace_that_doesnt_have_
     EXPECT_THAT(compositor_state->focused_container(), Eq(compositor_state->windows().front().lock()));
 
     {
-        // Move the window1 to workspace 2
+        // Move the window1 to workspace 2. Keybinds match on keysyms, so holding
+        // shift while pressing 2 produces '@' (on a US layout).
         std::chrono::nanoseconds const event_timestamp = std::chrono::system_clock::now().time_since_epoch();
         MirKeyboardAction const action { mir_keyboard_action_down };
-        xkb_keysym_t const keysym { XKB_KEY_2 };
+        xkb_keysym_t const keysym { XKB_KEY_at };
         int const scan_code { KEY_2 };
         MirInputEventModifiers const modifiers { mir_input_event_modifier_meta | mir_input_event_modifier_shift };
         auto const event = mir::events::make_key_event(
@@ -423,8 +439,18 @@ TEST_F(SingleWindowPolicyTest, can_move_container_to_workspace_that_doesnt_have_
     }
 }
 
-TEST_F(SingleWindowPolicyTest, can_focus_window_on_cursor_hover)
+TEST_F(SingleWindowPolicyTest, CanFocusWindowOnCursorHover)
 {
+    // Click-to-focus is the default, so opt into hover focus. Animations are
+    // disabled because windows cannot be intersected while they are animating open.
+    {
+        std::ofstream file(config_path);
+        file << "cursor:\n"
+                "  focus_mode: hover\n"
+                "enable_animations: false\n";
+    }
+    config->reload();
+
     auto const app = open_application("test");
 
     miral::WindowSpecification spec;
@@ -470,7 +496,7 @@ TEST_F(SingleWindowPolicyTest, can_focus_window_on_cursor_hover)
     EXPECT_THAT(compositor_state->focused_container()->window(), Eq(rightWindow));
 }
 
-TEST_F(SingleWindowPolicyTest, can_open_ipc_client)
+TEST_F(SingleWindowPolicyTest, CanOpenIpcClient)
 {
     auto const socket_path = get_socketpath();
     auto const socket_fd = ipc_open_socket(socket_path);
@@ -478,7 +504,7 @@ TEST_F(SingleWindowPolicyTest, can_open_ipc_client)
     ipc_close_socket(socket_fd);
 }
 
-TEST_F(SingleWindowPolicyTest, ipc_client_notified_on_binding_event)
+TEST_F(SingleWindowPolicyTest, IpcClientNotifiedOnBindingEvent)
 {
     // Setup: Open a client and subscribe to binding events
     auto const socket_path = get_socketpath();
@@ -530,7 +556,7 @@ TEST_F(SingleWindowPolicyTest, ipc_client_notified_on_binding_event)
     ipc_close_socket(socket_fd);
 }
 
-TEST_F(SingleWindowPolicyTest, startup_ipc_command_runs_when_container_opens)
+TEST_F(SingleWindowPolicyTest, StartupIpcCommandRunsWhenContainerOpens)
 {
     auto const socket_path = get_socketpath();
     auto const socket_fd = ipc_open_socket(socket_path);
@@ -634,9 +660,11 @@ TEST_F(DoubleWindowPolicyTest, MoveWorkspaceToNextOutput)
     uint32_t payload_len = static_cast<uint32_t>(payload.size());
     ipc_single_command(socket_fd, IPC_COMMAND, payload.c_str(), &payload_len);
 
-    // Expect: that the current output has workspace 2 and the other output has workspace 1
-    // (because it gets reassigned!)
-    EXPECT_THAT(output_having_workspace_taken->get_workspaces()[0]->num(), Eq(1));
+    // Expect: that the current output has workspace 2 and the other output has workspace 3.
+    // The old output is given the first available workspace before workspace 2 is focused
+    // on its new output, so workspace 1 still exists at that point. Workspace 1 is deleted
+    // afterward because it is empty and no longer active.
+    EXPECT_THAT(output_having_workspace_taken->get_workspaces()[0]->num(), Eq(3));
     EXPECT_THAT(compositor_state->focused_container()->get_output()->get_workspaces()[0]->num(), Eq(2));
     ipc_close_socket(socket_fd);
 }
@@ -978,7 +1006,7 @@ public:
     Policy* policy_ptr = nullptr;
 };
 
-TEST_F(BindingEventPolicyTest, binding_event_not_sent_when_keybind_handler_returns_false)
+TEST_F(BindingEventPolicyTest, BindingEventNotSentWhenKeybindHandlerReturnsFalse)
 {
     // ResizeUp returns false in normal (non-resize) mode, so no binding event should fire.
     config->on_matches_key_command = [](MirKeyboardAction action, uint32_t keysym, unsigned int,
@@ -1001,7 +1029,7 @@ TEST_F(BindingEventPolicyTest, binding_event_not_sent_when_keybind_handler_retur
     publish_event(*event);
 }
 
-TEST_F(BindingEventPolicyTest, binding_event_sent_when_keybind_handler_returns_true)
+TEST_F(BindingEventPolicyTest, BindingEventSentWhenKeybindHandlerReturnsTrue)
 {
     // SelectWorkspace1 always returns true, so the binding event must fire exactly once.
     config->on_matches_key_command = [](MirKeyboardAction action, uint32_t keysym, unsigned int,
