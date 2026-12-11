@@ -199,7 +199,7 @@ public:
     std::shared_ptr<Config> config;
 };
 
-TEST_F(DoubleWindowPolicyTest, DISABLED_DefaultWindowIsTilingWindow)
+TEST_F(DoubleWindowPolicyTest, DefaultWindowIsTilingWindow)
 {
     auto const app = open_application("test");
     miral::WindowSpecification spec;
@@ -208,7 +208,7 @@ TEST_F(DoubleWindowPolicyTest, DISABLED_DefaultWindowIsTilingWindow)
     EXPECT_THAT(compositor_state->first_tiling()->window(), Eq(window));
 }
 
-TEST_F(DoubleWindowPolicyTest, DISABLED_CanRemoveOutputWithContainersOnIt)
+TEST_F(DoubleWindowPolicyTest, CanRemoveOutputWithContainersOnIt)
 {
     // Setup: focus the first workspace before we begin
     auto const socket_path = get_socketpath();
@@ -246,7 +246,7 @@ TEST_F(DoubleWindowPolicyTest, DISABLED_CanRemoveOutputWithContainersOnIt)
     ipc_close_socket(socket_fd);
 }
 
-TEST_F(DoubleWindowPolicyTest, DISABLED_CanRemoveALlOutputsAndReAddOne)
+TEST_F(DoubleWindowPolicyTest, CanRemoveALlOutputsAndReAddOne)
 {
     auto const app = open_application("test");
     miral::WindowSpecification spec;
@@ -264,7 +264,7 @@ TEST_F(DoubleWindowPolicyTest, DISABLED_CanRemoveALlOutputsAndReAddOne)
     }));
 }
 
-TEST_F(DoubleWindowPolicyTest, DISABLED_shell_window_without_output_is_placed_on_focused_output)
+TEST_F(DoubleWindowPolicyTest, shell_window_without_output_is_placed_on_focused_output)
 {
     // The two outputs declared in DoubleWindowPolicyTest::get_initial_output_configs().
     mir::geometry::Rectangle const left_output_area {
@@ -337,7 +337,7 @@ TEST_F(DoubleWindowPolicyTest, DISABLED_shell_window_without_output_is_placed_on
     EXPECT_THAT(tools().info_for(left_window).output_id(), Eq(*output_id_for_area(left_output_area)));
 }
 
-TEST_F(SingleWindowPolicyTest, DISABLED_can_move_container_to_workspace_that_doesnt_have_containers)
+TEST_F(SingleWindowPolicyTest, can_move_container_to_workspace_that_doesnt_have_containers)
 {
     {
         // Move to workspace 1
@@ -423,7 +423,7 @@ TEST_F(SingleWindowPolicyTest, DISABLED_can_move_container_to_workspace_that_doe
     }
 }
 
-TEST_F(SingleWindowPolicyTest, DISABLED_can_focus_window_on_cursor_hover)
+TEST_F(SingleWindowPolicyTest, can_focus_window_on_cursor_hover)
 {
     auto const app = open_application("test");
 
@@ -470,7 +470,7 @@ TEST_F(SingleWindowPolicyTest, DISABLED_can_focus_window_on_cursor_hover)
     EXPECT_THAT(compositor_state->focused_container()->window(), Eq(rightWindow));
 }
 
-TEST_F(SingleWindowPolicyTest, DISABLED_can_open_ipc_client)
+TEST_F(SingleWindowPolicyTest, can_open_ipc_client)
 {
     auto const socket_path = get_socketpath();
     auto const socket_fd = ipc_open_socket(socket_path);
@@ -478,7 +478,7 @@ TEST_F(SingleWindowPolicyTest, DISABLED_can_open_ipc_client)
     ipc_close_socket(socket_fd);
 }
 
-TEST_F(SingleWindowPolicyTest, DISABLED_ipc_client_notified_on_binding_event)
+TEST_F(SingleWindowPolicyTest, ipc_client_notified_on_binding_event)
 {
     // Setup: Open a client and subscribe to binding events
     auto const socket_path = get_socketpath();
@@ -530,7 +530,7 @@ TEST_F(SingleWindowPolicyTest, DISABLED_ipc_client_notified_on_binding_event)
     ipc_close_socket(socket_fd);
 }
 
-TEST_F(SingleWindowPolicyTest, DISABLED_startup_ipc_command_runs_when_container_opens)
+TEST_F(SingleWindowPolicyTest, startup_ipc_command_runs_when_container_opens)
 {
     auto const socket_path = get_socketpath();
     auto const socket_fd = ipc_open_socket(socket_path);
@@ -545,7 +545,7 @@ TEST_F(SingleWindowPolicyTest, DISABLED_startup_ipc_command_runs_when_container_
     ipc_close_socket(socket_fd);
 }
 
-TEST_F(SingleWindowPolicyTest, DISABLED_MoveContainerToMark)
+TEST_F(SingleWindowPolicyTest, MoveContainerToMark)
 {
     // Open up the connection
     auto const socket_path = get_socketpath();
@@ -585,7 +585,7 @@ class LayoutSingleWindowPolicyTest : public SingleWindowPolicyTest, public WithP
 {
 };
 
-TEST_P(LayoutSingleWindowPolicyTest, DISABLED_LayoutCommandTest)
+TEST_P(LayoutSingleWindowPolicyTest, LayoutCommandTest)
 {
     auto const param = GetParam();
 
@@ -618,7 +618,7 @@ INSTANTIATE_TEST_SUITE_P(
         LayoutSingleWindowPolicyData { { "layout splith; layout toggle split" }, LayoutScheme::vertical },
         LayoutSingleWindowPolicyData { { "layout splith; layout toggle splith tabbed" }, LayoutScheme::tabbing }));
 
-TEST_F(DoubleWindowPolicyTest, DISABLED_MoveWorkspaceToNextOutput)
+TEST_F(DoubleWindowPolicyTest, MoveWorkspaceToNextOutput)
 {
     // Setup: Create a new window and sanity check that it is on workspace 2
     auto const app = open_application("test");
@@ -641,7 +641,7 @@ TEST_F(DoubleWindowPolicyTest, DISABLED_MoveWorkspaceToNextOutput)
     ipc_close_socket(socket_fd);
 }
 
-TEST_F(TripleHorizontalWindowPolicyTest, DISABLED_MoveWorkspaceToLeftOutput)
+TEST_F(TripleHorizontalWindowPolicyTest, MoveWorkspaceToLeftOutput)
 {
     // Setup: focus the last workspace before we begin
     auto const socket_path = get_socketpath();
@@ -670,7 +670,7 @@ TEST_F(TripleHorizontalWindowPolicyTest, DISABLED_MoveWorkspaceToLeftOutput)
     ipc_close_socket(socket_fd);
 }
 
-TEST_F(TripleHorizontalWindowPolicyTest, DISABLED_MoveWorkspaceToRightOutput)
+TEST_F(TripleHorizontalWindowPolicyTest, MoveWorkspaceToRightOutput)
 {
     // Setup: focus the first workspace before we begin
     auto const socket_path = get_socketpath();
@@ -722,7 +722,7 @@ protected:
     }
 };
 
-TEST_F(DoubleVerticalWindowPolicyTest, DISABLED_MoveWorkspaceToUpOutput)
+TEST_F(DoubleVerticalWindowPolicyTest, MoveWorkspaceToUpOutput)
 {
     // Setup: focus the first workspace before we begin
     auto const socket_path = get_socketpath();
@@ -751,7 +751,7 @@ TEST_F(DoubleVerticalWindowPolicyTest, DISABLED_MoveWorkspaceToUpOutput)
     ipc_close_socket(socket_fd);
 }
 
-TEST_F(DoubleVerticalWindowPolicyTest, DISABLED_MoveWorkspaceToDownOutput)
+TEST_F(DoubleVerticalWindowPolicyTest, MoveWorkspaceToDownOutput)
 {
     // Setup: focus the first workspace before we begin
     auto const socket_path = get_socketpath();
@@ -796,7 +796,7 @@ static std::shared_ptr<FreestyleWindowContainer> first_freestyle(CompositorState
     return nullptr;
 }
 
-TEST_F(SingleWindowPolicyTest, DISABLED_DialogWindowCreatesFreestyleWindowContainer)
+TEST_F(SingleWindowPolicyTest, DialogWindowCreatesFreestyleWindowContainer)
 {
     auto const app = open_application("test");
     miral::WindowSpecification spec;
@@ -806,7 +806,7 @@ TEST_F(SingleWindowPolicyTest, DISABLED_DialogWindowCreatesFreestyleWindowContai
     EXPECT_THAT(first_freestyle(*compositor_state), Ne(nullptr));
 }
 
-TEST_F(SingleWindowPolicyTest, DISABLED_SatelliteWindowCreatesFreestyleWindowContainer)
+TEST_F(SingleWindowPolicyTest, SatelliteWindowCreatesFreestyleWindowContainer)
 {
     auto const app = open_application("test");
     miral::WindowSpecification spec;
@@ -816,7 +816,7 @@ TEST_F(SingleWindowPolicyTest, DISABLED_SatelliteWindowCreatesFreestyleWindowCon
     EXPECT_THAT(first_freestyle(*compositor_state), Ne(nullptr));
 }
 
-TEST_F(SingleWindowPolicyTest, DISABLED_UtilityWindowCreatesFreestyleWindowContainer)
+TEST_F(SingleWindowPolicyTest, UtilityWindowCreatesFreestyleWindowContainer)
 {
     auto const app = open_application("test");
     miral::WindowSpecification spec;
@@ -826,7 +826,7 @@ TEST_F(SingleWindowPolicyTest, DISABLED_UtilityWindowCreatesFreestyleWindowConta
     EXPECT_THAT(first_freestyle(*compositor_state), Ne(nullptr));
 }
 
-TEST_F(SingleWindowPolicyTest, DISABLED_FullscreenByDefaultWindowCreatesFreestyleWindowContainer)
+TEST_F(SingleWindowPolicyTest, FullscreenByDefaultWindowCreatesFreestyleWindowContainer)
 {
     auto const app = open_application("test");
     miral::WindowSpecification spec;
@@ -837,7 +837,7 @@ TEST_F(SingleWindowPolicyTest, DISABLED_FullscreenByDefaultWindowCreatesFreestyl
     EXPECT_THAT(compositor_state->first_tiling(), Eq(nullptr));
 }
 
-TEST_F(SingleWindowPolicyTest, DISABLED_NormalWindowIsNotFreestyleWindowContainer)
+TEST_F(SingleWindowPolicyTest, NormalWindowIsNotFreestyleWindowContainer)
 {
     auto const app = open_application("test");
     miral::WindowSpecification spec;
@@ -848,7 +848,7 @@ TEST_F(SingleWindowPolicyTest, DISABLED_NormalWindowIsNotFreestyleWindowContaine
     EXPECT_THAT(compositor_state->first_tiling()->window(), Eq(window));
 }
 
-TEST_F(SingleWindowPolicyTest, DISABLED_FreestyleWindowIsNotTiling)
+TEST_F(SingleWindowPolicyTest, FreestyleWindowIsNotTiling)
 {
     auto const app = open_application("test");
     miral::WindowSpecification spec;
@@ -858,7 +858,7 @@ TEST_F(SingleWindowPolicyTest, DISABLED_FreestyleWindowIsNotTiling)
     EXPECT_THAT(compositor_state->first_tiling(), Eq(nullptr));
 }
 
-TEST_F(SingleWindowPolicyTest, DISABLED_FreestyleWindowIsNotAnchored)
+TEST_F(SingleWindowPolicyTest, FreestyleWindowIsNotAnchored)
 {
     auto const app = open_application("test");
     miral::WindowSpecification spec;
@@ -870,7 +870,7 @@ TEST_F(SingleWindowPolicyTest, DISABLED_FreestyleWindowIsNotAnchored)
     EXPECT_FALSE(container->anchored());
 }
 
-TEST_F(SingleWindowPolicyTest, DISABLED_DialogWindowInheritsWorkspaceFromParent)
+TEST_F(SingleWindowPolicyTest, DialogWindowInheritsWorkspaceFromParent)
 {
     auto const app = open_application("test");
 
@@ -893,7 +893,7 @@ TEST_F(SingleWindowPolicyTest, DISABLED_DialogWindowInheritsWorkspaceFromParent)
     EXPECT_EQ(dialog->get_workspace(), parent_workspace);
 }
 
-TEST_F(SingleWindowPolicyTest, DISABLED_FreestyleWindowWithoutParentOpensOnActiveWorkspace)
+TEST_F(SingleWindowPolicyTest, FreestyleWindowWithoutParentOpensOnActiveWorkspace)
 {
     auto const app = open_application("test");
     miral::WindowSpecification spec;
