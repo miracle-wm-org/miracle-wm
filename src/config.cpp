@@ -354,7 +354,8 @@ namespace
 {
 ConfigData load_config_recursive(std::string const& path, std::vector<Error>& out_errors)
 {
-    auto [config, errors] = load_config(expand_tilde_getenv(path));
+    auto const resolved_path = expand_tilde_getenv(path);
+    auto [config, errors] = load_config(resolved_path);
 
     if (!errors.empty())
     {
@@ -372,9 +373,19 @@ ConfigData load_config_recursive(std::string const& path, std::vector<Error>& ou
 
     /// Load the includes provided by this path. Note that this may be recursive, but
     /// miracle will not prevent you from loading erroneously.
-    for (auto const& include : *config.includes)
+    ///
+    /// The list is copied because merging reassigns [config], which would otherwise
+    /// invalidate the list that we are iterating over.
+    auto const includes = *config.includes;
+    auto const parent_dir = std::filesystem::path(resolved_path).parent_path();
+    for (auto const& include : includes)
     {
-        auto loaded = load_config_recursive(include, out_errors);
+        // Relative includes are resolved relative to the file that includes them.
+        auto include_path = std::filesystem::path(expand_tilde_getenv(include));
+        if (include_path.is_relative())
+            include_path = parent_dir / include_path;
+
+        auto loaded = load_config_recursive(include_path.string(), out_errors);
         config = config.merge_with(loaded);
     }
 
