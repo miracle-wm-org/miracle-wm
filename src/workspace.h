@@ -91,6 +91,7 @@ public:
     glm::mat4 transform() const override;
     void alpha(float) override;
     float alpha() const override;
+    void exclude_from_transition(std::shared_ptr<Container> const& container) override;
     [[nodiscard]] nlohmann::json get_workspaces_json(bool is_output_focused) const override;
     [[nodiscard]] nlohmann::json to_json(bool is_output_focused) const override;
     [[nodiscard]] std::string display_name() const override;
@@ -114,6 +115,11 @@ private:
     };
 
     void for_each_container(std::function<void(std::shared_ptr<Container> const&)> const&);
+
+    /// Like [for_each_container], but visits windows individually rather than
+    /// the tiling root as a whole, and skips any container that has been
+    /// excluded from the current transition.
+    void for_each_transition_target(std::function<void(std::shared_ptr<Container> const&)> const&);
     std::shared_ptr<ParentContainer> root() const;
     std::shared_ptr<ShellApplicationManager> shell_application_manager;
     std::weak_ptr<AbstractOutput> output;
@@ -124,6 +130,17 @@ private:
     /// The recalculation is applied the next time that the workspace is shown.
     bool needs_area_recalculation_ = false;
     std::vector<std::weak_ptr<Container>> other_containers;
+
+    // Like [root_] and [other_containers], the following are guarded by the
+    // window management lock rather than [sync]: they are only touched on the
+    // window management thread, or from animation frames that are handed to
+    // [WindowController::invoke_under_lock].
+
+    /// Whether an animated show or hide is currently running.
+    bool is_transitioning = false;
+    /// Containers that the in-flight transition must leave alone. Cleared
+    /// whenever that transition ends or is superseded.
+    std::vector<std::weak_ptr<Container>> transition_excluded;
     std::shared_ptr<WindowController> window_controller;
     std::shared_ptr<CompositorState> state;
     std::shared_ptr<WorkspaceObserverRegistrar> registry;
@@ -161,6 +178,8 @@ private:
     /// that the new transition's animation frames must carry.
     uint64_t begin_transition();
     void append_transition_animation(AnimationData&& data, bool is_hiding, uint64_t generation);
+    void clear_transition_exclusions();
+    [[nodiscard]] bool is_excluded_from_transition(std::shared_ptr<Container> const& container) const;
 
     /// From the provided node, find the next node in the provided direction.
     /// This method is guaranteed to return a Window node, not a Lane.

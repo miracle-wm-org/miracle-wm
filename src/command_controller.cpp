@@ -1023,6 +1023,10 @@ bool CommandController::move_container_to_workspace(
     if (auto const target = request())
     {
         target->graft(container);
+
+        if (auto const workspace = container->get_workspace())
+            workspace->exclude_from_transition(container);
+
         if (container->window())
             window_controller->select_active_window(container->window().value());
         return true;

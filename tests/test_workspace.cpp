@@ -124,6 +124,24 @@ public:
         return Container::as_leaf(leaf);
     }
 
+    /// A second workspace on the same output as [workspace], sharing its
+    /// configuration and animator.
+    std::shared_ptr<Workspace> create_sibling_workspace()
+    {
+        return std::make_shared<Workspace>(
+            shell_application_manager,
+            output,
+            1,
+            1,
+            "1",
+            config,
+            window_controller,
+            state,
+            registry,
+            animator,
+            plugin_manager);
+    }
+
     std::shared_ptr<CompositorState> state;
     std::vector<std::shared_ptr<test::StubSurface>> surfaces;
     std::vector<StubWindowData> pairs;
@@ -639,6 +657,131 @@ TEST_F(WorkspaceTest, InstantHideCancelsAnInFlightAnimatedShow)
     animator->tick(10.f);
 
     EXPECT_EQ(window_controller->get_window_data(leaf).state, mir_window_state_hidden);
+}
+
+namespace
+{
+/// A one second workspace switch that both slides and fades, so that a test
+/// can tick partway through it and observe both a transform and an alpha.
+AnimationDefinition slide_and_fade_animation()
+{
+    AnimationDefinition definition;
+    definition.duration_seconds = 1.f;
+    definition.data = {
+        BuiltInAnimationDefinition { .type = BultInAnimationType::slide },
+        BuiltInAnimationDefinition { .type = BultInAnimationType::fade }
+    };
+    return definition;
+}
+}
+
+TEST_F(WorkspaceTest, WindowExcludedFromTransitionStaysPutWhileTheWorkspaceAnimates)
+{
+    config->animations_enabled = true;
+    config->set_animation_definition(AnimateableEvent::workspace_switch, slide_and_fade_animation());
+    auto const resident = create_leaf();
+    auto const other = create_sibling_workspace();
+    auto const moved = create_leaf(std::nullopt, other.get());
+
+    // Setup: [workspace] has slid offscreen, as it would have when the user
+    // switched away from it.
+    workspace->hide(geom::Point(OUTPUT_WIDTH, 0));
+    animator->tick(10.f);
+    ASSERT_NE(workspace->transform(), glm::mat4(1.f));
+
+    // Act: move [moved] onto [workspace] the way that CommandController does,
+    // i.e. switch to the workspace and then graft the window into it.
+    other->delete_container(moved);
+    workspace->show(geom::Point(OUTPUT_WIDTH, 0));
+    workspace->graft(moved);
+    workspace->exclude_from_transition(moved);
+    animator->tick(0.5f);
+
+    // Expect: the rest of the workspace is mid-slide and mid-fade...
+    ASSERT_NE(workspace->transform(), glm::mat4(1.f));
+    ASSERT_LT(workspace->alpha(), 1.f);
+    EXPECT_EQ(resident->get_workspace_transform(), workspace->transform());
+    EXPECT_EQ(resident->get_alpha(), workspace->alpha());
+
+    // ...but the moved window has stayed where it was, fully opaque.
+    EXPECT_EQ(moved->get_workspace_transform(), glm::mat4(1.f));
+    EXPECT_EQ(moved->get_alpha(), 1.f);
+
+    // Expect: everything has settled once the transition completes.
+    animator->tick(10.f);
+    EXPECT_EQ(resident->get_workspace_transform(), glm::mat4(1.f));
+    EXPECT_EQ(resident->get_alpha(), 1.f);
+    EXPECT_EQ(moved->get_workspace_transform(), glm::mat4(1.f));
+    EXPECT_EQ(moved->get_alpha(), 1.f);
+}
+
+TEST_F(WorkspaceTest, ExclusionFromTransitionDoesNotOutliveTheTransition)
+{
+    config->animations_enabled = true;
+    config->set_animation_definition(AnimateableEvent::workspace_switch, slide_and_fade_animation());
+    create_leaf();
+    auto const other = create_sibling_workspace();
+    auto const moved = create_leaf(std::nullopt, other.get());
+
+    workspace->hide(geom::Point(OUTPUT_WIDTH, 0));
+    animator->tick(10.f);
+    other->delete_container(moved);
+    workspace->show(geom::Point(OUTPUT_WIDTH, 0));
+    workspace->graft(moved);
+    workspace->exclude_from_transition(moved);
+    animator->tick(10.f);
+
+    // Act: switch away from the workspace that the window was moved to.
+    workspace->hide(geom::Point(OUTPUT_WIDTH, 0));
+    animator->tick(0.5f);
+
+    // Expect: the window now leaves along with the rest of its workspace.
+    ASSERT_NE(workspace->transform(), glm::mat4(1.f));
+    EXPECT_EQ(moved->get_workspace_transform(), workspace->transform());
+    EXPECT_EQ(moved->get_alpha(), workspace->alpha());
+}
+
+TEST_F(WorkspaceTest, ExclusionFromTransitionIsClearedWhenANewTransitionSupersedesIt)
+{
+    config->animations_enabled = true;
+    config->set_animation_definition(AnimateableEvent::workspace_switch, slide_and_fade_animation());
+    auto const other = create_sibling_workspace();
+    auto const moved = create_leaf(std::nullopt, other.get());
+
+    workspace->hide(geom::Point(OUTPUT_WIDTH, 0));
+    animator->tick(10.f);
+    other->delete_container(moved);
+    workspace->show(geom::Point(OUTPUT_WIDTH, 0));
+    workspace->graft(moved);
+    workspace->exclude_from_transition(moved);
+    animator->tick(0.25f);
+
+    // Act: switch away again before the show has finished.
+    workspace->hide(geom::Point(OUTPUT_WIDTH, 0));
+    animator->tick(0.5f);
+
+    ASSERT_NE(workspace->transform(), glm::mat4(1.f));
+    EXPECT_EQ(moved->get_workspace_transform(), workspace->transform());
+    EXPECT_EQ(moved->get_alpha(), workspace->alpha());
+}
+
+TEST_F(WorkspaceTest, ExcludingFromTransitionDoesNothingWhenNoTransitionIsInFlight)
+{
+    config->animations_enabled = true;
+    config->set_animation_definition(AnimateableEvent::workspace_switch, slide_and_fade_animation());
+    auto const leaf = create_leaf();
+
+    // The workspace is offscreen and transparent after an animated hide.
+    workspace->hide(geom::Point(OUTPUT_WIDTH, 0));
+    animator->tick(10.f);
+    auto const hidden_transform = leaf->get_workspace_transform();
+    auto const hidden_alpha = leaf->get_alpha();
+    ASSERT_NE(hidden_transform, glm::mat4(1.f));
+
+    workspace->exclude_from_transition(leaf);
+
+    EXPECT_EQ(leaf->get_workspace_transform(), hidden_transform);
+    EXPECT_EQ(leaf->get_alpha(), hidden_alpha);
 }
 
 TEST_F(WorkspaceTest, SelectWindowPrefersTheLastSelectedContainer)

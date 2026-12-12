@@ -82,6 +82,7 @@ namespace test
 
         MOCK_METHOD(void, alpha, (float), (override));
         MOCK_METHOD(float, alpha, (), (const, override));
+        MOCK_METHOD(void, exclude_from_transition, (std::shared_ptr<Container> const&), (override));
 
         MOCK_METHOD(ParentContainer*, get_layout_container, (), (const, override));
 
