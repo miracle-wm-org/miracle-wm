@@ -29,6 +29,7 @@ along with this program.  If not, see <http://www.gnu.org/licenses/>.
 #include "debug_overlay_controller.h"
 #include "dying_surface_manager.h"
 #include "freestyle_window_container.h"
+#include "geometry_helpers.h"
 #include "internal_shell_application_spawner.h"
 #include "leaf_container.h"
 #include "magnifier_wrapper.h"
@@ -93,6 +94,57 @@ bool can_be_focused(std::shared_ptr<AbstractWorkspace> const& workspace)
 
     auto const output = workspace->get_output();
     return output == nullptr || output->active() == workspace;
+}
+
+/// The size that Mir centres a new window with when the window did not request a size.
+geom::Size const mir_default_window_size { 640, 480 };
+
+/// Places a new freestyle window that has no parent on the output of \p workspace.
+///
+/// \param spec the specification of the new window
+/// \param workspace the workspace that the window is being opened on
+/// \param always_centre whether to centre the window even if Mir's proposal is on the output
+void place_on_workspace(miral::WindowSpecification& spec, AbstractWorkspace const& workspace, bool always_centre)
+{
+    auto const output = workspace.get_output();
+    if (!output)
+        return;
+
+    auto const is_on_output = [&]
+    {
+        return spec.top_left().has_value() && output->get_area().contains(spec.top_left().value());
+    };
+
+    switch (spec.state().value_or(mir_window_state_restored))
+    {
+    case mir_window_state_fullscreen:
+        if (!is_on_output())
+        {
+            spec.top_left() = output->get_area().top_left;
+            spec.size() = output->get_area().size;
+        }
+        break;
+    case mir_window_state_maximized:
+        if (!is_on_output())
+        {
+            auto const area = workspace.area();
+            spec.top_left() = area.top_left;
+            spec.size() = area.size;
+        }
+        break;
+    default:
+        if (always_centre || !is_on_output())
+        {
+            // Mir does not write the size that it centred with back to the specification,
+            // so fall back to the same default that it used.
+            auto size = spec.size().value_or(mir_default_window_size);
+            if (size.width.as_int() <= 0 || size.height.as_int() <= 0)
+                size = mir_default_window_size;
+
+            spec.top_left() = geometry_helpers::centred_in(workspace.area(), size);
+        }
+        break;
+    }
 }
 
 }
@@ -777,24 +829,18 @@ auto Policy::place_new_window(
                 hint.container_type = AllocationType::freestyle;
 
             // The workspace may ask that everything opened on it floats instead of tiling.
-            if (hint.container_type == AllocationType::grid
+            bool const floated_by_workspace = hint.container_type == AllocationType::grid
                 && target_workspace
-                && target_workspace->placement_policy() == WindowPlacementPolicy::floating)
-            {
+                && target_workspace->placement_policy() == WindowPlacementPolicy::floating;
+            if (floated_by_workspace)
                 hint.container_type = AllocationType::freestyle;
 
-                // Nothing is going to lay this window out, so centre the size that the client
-                // asked for within the workspace, as we do for child windows.
-                auto const area = target_workspace->area();
-                auto const size = new_spec.size().value_or(geom::Size {});
-                if (size.width.as_int() > 0 && size.height.as_int() > 0)
-                {
-                    new_spec.top_left() = geom::Point {
-                        area.top_left.x.as_int() + (area.size.width.as_int() - size.width.as_int()) / 2,
-                        area.top_left.y.as_int() + (area.size.height.as_int() - size.height.as_int()) / 2
-                    };
-                }
-            }
+            // Child windows are placed relative to their parent by Mir, but nothing else is
+            // going to lay out a parentless freestyle window, so make sure that it is on the
+            // output that it is being opened on. Windows that would have been tiled are always
+            // centred within the workspace instead.
+            if (hint.container_type == AllocationType::freestyle && !has_parent && target_workspace)
+                place_on_workspace(new_spec, *target_workspace, floated_by_workspace);
         }
 
         if (hint.container_type != AllocationType::shell && hint.container_type != AllocationType::freestyle)

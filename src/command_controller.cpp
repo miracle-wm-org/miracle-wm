@@ -320,15 +320,9 @@ std::shared_ptr<WindowContainer> CommandController::create_container(miral::Wind
             auto const& type = info.type();
             if (type == mir_window_type_normal || type == mir_window_type_freestyle || type == mir_window_type_dialog)
             {
-                auto const active = workspace->area();
                 auto const size = window_info.window().size();
                 if (size.width.as_int() > 0 && size.height.as_int() > 0)
-                {
-                    spec.top_left() = geom::Point {
-                        active.top_left.x.as_int() + (active.size.width.as_int() - size.width.as_int()) / 2,
-                        active.top_left.y.as_int() + (active.size.height.as_int() - size.height.as_int()) / 2
-                    };
-                }
+                    spec.top_left() = geometry_helpers::centred_in(workspace->area(), size);
             }
         }
         break;
