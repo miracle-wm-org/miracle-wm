@@ -1076,6 +1076,82 @@ TEST_F(FilesystemConfigurationTest, CanReadIncludes)
     std::filesystem::remove(include_path.c_str());
 }
 
+TEST_F(FilesystemConfigurationTest, CanReadMultipleIncludes)
+{
+    auto const config_path = isolated_config_path();
+    auto const first_include = isolated_dir / "first_include_with_a_long_enough_name_to_avoid_sso.yaml";
+    auto const second_include = isolated_dir / "second_include_with_a_long_enough_name_to_avoid_sso.yaml";
+
+    {
+        std::ofstream ofs(config_path, std::ios::trunc);
+        YAML::Node includes;
+        includes.push_back(first_include.string());
+        includes.push_back(second_include.string());
+        YAML::Node root;
+        root["includes"] = includes;
+        ofs << root;
+    }
+    {
+        std::ofstream ofs(first_include, std::ios::trunc);
+        ofs << "action_key: alt\n";
+    }
+    {
+        std::ofstream ofs(second_include, std::ios::trunc);
+        ofs << "resize_jump: 123\n";
+    }
+
+    FilesystemConfiguration config(registrar, config_path.string(), true);
+    EXPECT_THAT(config.get_input_event_modifier(), testing::Eq(mir_input_event_modifier_alt));
+    EXPECT_THAT(config.get_resize_jump(), testing::Eq(123));
+}
+
+TEST_F(FilesystemConfigurationTest, CanReadNestedIncludes)
+{
+    auto const config_path = isolated_config_path();
+    auto const first_include = isolated_dir / "first_include.yaml";
+    auto const nested_include = isolated_dir / "nested_include.yaml";
+
+    {
+        std::ofstream ofs(config_path, std::ios::trunc);
+        ofs << "includes:\n  - " << first_include.string() << "\n";
+    }
+    {
+        std::ofstream ofs(first_include, std::ios::trunc);
+        ofs << "action_key: alt\n";
+        ofs << "includes:\n  - " << nested_include.string() << "\n";
+    }
+    {
+        std::ofstream ofs(nested_include, std::ios::trunc);
+        ofs << "resize_jump: 123\n";
+    }
+
+    FilesystemConfiguration config(registrar, config_path.string(), true);
+    EXPECT_THAT(config.get_input_event_modifier(), testing::Eq(mir_input_event_modifier_alt));
+    EXPECT_THAT(config.get_resize_jump(), testing::Eq(123));
+}
+
+TEST_F(FilesystemConfigurationTest, RelativeIncludesAreResolvedRelativeToTheConfigFile)
+{
+    auto const config_path = isolated_config_path();
+    std::filesystem::create_directories(isolated_dir / "conf.d");
+    auto const include = isolated_dir / "conf.d" / "relative_include.yaml";
+
+    {
+        std::ofstream ofs(config_path, std::ios::trunc);
+        ofs << "includes:\n  - conf.d/relative_include.yaml\n";
+    }
+    {
+        std::ofstream ofs(include, std::ios::trunc);
+        ofs << "action_key: alt\n";
+    }
+
+    // Make sure that the working directory is not the config directory.
+    ASSERT_NE(std::filesystem::current_path(), isolated_dir);
+
+    FilesystemConfiguration config(registrar, config_path.string(), true);
+    EXPECT_THAT(config.get_input_event_modifier(), testing::Eq(mir_input_event_modifier_alt));
+}
+
 TEST_F(FilesystemConfigurationTest, AutoLoadsWasmFilesFromPluginsDir)
 {
     auto const config_path = isolated_config_path();
