@@ -1176,3 +1176,89 @@ TEST_F(BindingEventPolicyTest, BindingEventSentWhenKeybindHandlerReturnsTrue)
         mir_input_event_modifier_meta);
     publish_event(*event);
 }
+
+// ---- Workspace switch animation ----
+
+/// A single output with animations enabled. The workspace switch is a long
+/// slide and fade so that a test can reliably observe it while it runs, and
+/// every other animation is disabled so that it completes instantly.
+class AnimatedSingleOutputPolicyTest : public PolicyTest
+{
+public:
+    AnimatedSingleOutputPolicyTest() :
+        config { std::make_shared<test::StubConfiguration>() }
+    {
+        config->animations_enabled = true;
+
+        AnimationDefinition instant;
+        instant.data = { BuiltInAnimationDefinition { .type = BultInAnimationType::disabled } };
+        config->set_animation_definition(AnimateableEvent::window_open, instant);
+        config->set_animation_definition(AnimateableEvent::window_move, instant);
+        config->set_animation_definition(AnimateableEvent::window_close, instant);
+
+        AnimationDefinition workspace_switch;
+        workspace_switch.duration_seconds = 5.f;
+        workspace_switch.data = {
+            BuiltInAnimationDefinition { .type = BultInAnimationType::slide },
+            BuiltInAnimationDefinition { .type = BultInAnimationType::fade }
+        };
+        config->set_animation_definition(AnimateableEvent::workspace_switch, workspace_switch);
+    }
+
+    auto get_builder() -> mir_test_framework::WindowManagementPolicyBuilder override
+    {
+        return [&](miral::WindowManagerTools const& tools)
+        {
+            return std::make_unique<Policy>(
+                tools,
+                server,
+                launcher,
+                config,
+                compositor_state,
+                std::make_shared<OutputListenerMultiplexer>(),
+                std::make_shared<DisplayConfig>(),
+                std::make_shared<ConfigObserverRegistrar>(),
+                miral::Magnifier(),
+                std::make_shared<SamplerRegistry>(config),
+                std::make_shared<SessionLockObserverRegistrar>());
+        };
+    }
+
+    auto get_initial_output_configs() -> std::vector<mir::graphics::DisplayConfigurationOutput> override
+    {
+        return output_configs_from_output_rectangles({
+            mir::geometry::Rectangle { { 0, 0 }, { 800, 600 } }
+        });
+    }
+
+    std::shared_ptr<test::StubConfiguration> config;
+};
+
+TEST_F(AnimatedSingleOutputPolicyTest, MovedWindowIsNotPartOfTheWorkspaceSwitchAnimation)
+{
+    auto const socket_fd = ipc_open_socket(get_socketpath());
+    auto const app = open_application("test");
+    create_window(app, miral::WindowSpecification {});
+    auto const container = std::dynamic_pointer_cast<WindowContainer>(compositor_state->focused_container());
+    ASSERT_THAT(container, Ne(nullptr));
+    ASSERT_THAT(container->get_workspace()->num(), Eq(1));
+
+    // Act: move the window to a new workspace, which switches to that workspace.
+    run_ipc_command(socket_fd, "move container to workspace 2");
+    auto const workspace = container->get_workspace();
+    ASSERT_THAT(workspace->num(), Eq(2));
+
+    // Wait for the switch animation to be visibly underway. The animator runs
+    // on its own thread, so the first frame may not have landed yet.
+    auto const deadline = std::chrono::steady_clock::now() + std::chrono::seconds(2);
+    while (workspace->transform() == glm::mat4(1.f) && std::chrono::steady_clock::now() < deadline)
+        std::this_thread::sleep_for(std::chrono::milliseconds(10));
+    ASSERT_THAT(workspace->transform(), Ne(glm::mat4(1.f)));
+
+    // Expect: the workspace is sliding in, but the window that was moved onto
+    // it stays exactly where it was, fully opaque and focused.
+    EXPECT_THAT(container->get_workspace_transform(), Eq(glm::mat4(1.f)));
+    EXPECT_THAT(container->get_alpha(), Eq(1.f));
+    EXPECT_THAT(compositor_state->focused_container(), Eq(container));
+    ipc_close_socket(socket_fd);
+}

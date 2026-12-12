@@ -141,6 +141,14 @@ public:
     /// \returns the alpha value
     virtual float alpha() const = 0;
 
+    /// Leave [container] out of the show/hide transition that is currently in
+    /// flight.
+    ///
+    /// The exclusion lasts until the current transition ends. Any later show
+    /// or hide animates [container] along with everything else. Does nothing
+    /// if no transition is in flight.
+    virtual void exclude_from_transition(std::shared_ptr<Container> const& container) = 0;
+
     /// Returns the container that is implicitly being used as a reference to add
     /// new containers to this workspace.
     [[nodiscard]] virtual ParentContainer* get_layout_container() const = 0;
