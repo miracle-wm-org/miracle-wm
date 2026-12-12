@@ -933,6 +933,131 @@ TEST_F(SingleWindowPolicyTest, FreestyleWindowWithoutParentOpensOnActiveWorkspac
     EXPECT_THAT(container->get_workspace(), Ne(nullptr));
 }
 
+// ---- Floating workspace placement across outputs ----
+
+namespace
+{
+/// Runs a single IPC command against the compositor under test.
+void run_ipc_command(int socket_fd, std::string const& payload)
+{
+    auto payload_len = static_cast<uint32_t>(payload.size());
+    ipc_single_command(socket_fd, IPC_COMMAND, payload.c_str(), &payload_len);
+}
+
+mir::geometry::Rectangle const right_output_area {
+    { 800,  0   },
+    { 1000, 600 }
+};
+
+void move_pointer_to(mir_test_framework::WindowManagementTestHarness const& harness, geom::PointF const& position)
+{
+    auto const move_event = mir::events::make_pointer_event(
+        0,
+        std::chrono::system_clock::now().time_since_epoch(),
+        mir_input_event_modifier_none,
+        mir_pointer_action_motion,
+        MirPointerButtons { 0 },
+        position,
+        {},
+        mir_pointer_axis_source_none,
+        {},
+        {});
+    harness.publish_event(*move_event);
+    std::this_thread::sleep_for(std::chrono::milliseconds(100));
+}
+
+/// Reproduces the setup from https://github.com/miracle-wm-org/miracle-wm/issues/1001:
+///   1. The pointer moves onto the left output and a tiled window is opened on workspace 1.
+///   2. "focus output right" focuses the right output (and its empty workspace 2).
+void focus_right_output_after_opening_window_on_left_output(
+    mir_test_framework::WindowManagementTestHarness& harness,
+    std::shared_ptr<CompositorState> const& compositor_state,
+    miral::Application const& app,
+    int socket_fd)
+{
+    move_pointer_to(harness, { 100, 100 });
+    harness.create_window(app, miral::WindowSpecification {});
+    ASSERT_THAT(compositor_state->first_tiling(), Ne(nullptr));
+    ASSERT_THAT(compositor_state->first_tiling()->get_workspace()->num(), Eq(1));
+
+    run_ipc_command(socket_fd, "focus output right");
+}
+}
+
+TEST_F(DoubleWindowPolicyTest, FloatedWindowWithoutSizeIsPlacedOnItsWorkspaceOutput)
+{
+    auto const socket_fd = ipc_open_socket(get_socketpath());
+    auto const app = open_application("test");
+    run_ipc_command(socket_fd, "workspace 2 policy float");
+    focus_right_output_after_opening_window_on_left_output(*this, compositor_state, app, socket_fd);
+
+    // The client does not request a size, which is typical of an xdg toplevel's first commit.
+    // Mir centres its default size on the active window's output without setting a size on the
+    // spec, so the window is centred with that same default size on its workspace's output.
+    auto const window = create_window(app, miral::WindowSpecification {});
+
+    auto const container = first_freestyle(*compositor_state);
+    ASSERT_THAT(container, Ne(nullptr));
+    ASSERT_THAT(container->get_workspace()->num(), Eq(2));
+    EXPECT_THAT(window.top_left(), Eq(mir::geometry::Point { 800 + (1000 - 640) / 2, (600 - 480) / 2 }));
+    ipc_close_socket(socket_fd);
+}
+
+TEST_F(DoubleWindowPolicyTest, FloatedWindowWithSizeIsCentredOnItsWorkspaceOutput)
+{
+    auto const socket_fd = ipc_open_socket(get_socketpath());
+    auto const app = open_application("test");
+    run_ipc_command(socket_fd, "workspace 2 policy float");
+    focus_right_output_after_opening_window_on_left_output(*this, compositor_state, app, socket_fd);
+
+    miral::WindowSpecification spec;
+    spec.size() = mir::geometry::Size { 400, 300 };
+    auto const window = create_window(app, spec);
+
+    auto const container = first_freestyle(*compositor_state);
+    ASSERT_THAT(container, Ne(nullptr));
+    ASSERT_THAT(container->get_workspace()->num(), Eq(2));
+    EXPECT_THAT(window.top_left(), Eq(mir::geometry::Point { 800 + (1000 - 400) / 2, (600 - 300) / 2 }));
+    ipc_close_socket(socket_fd);
+}
+
+TEST_F(DoubleWindowPolicyTest, ParentlessFreestyleWindowIsPlacedOnItsWorkspaceOutput)
+{
+    auto const socket_fd = ipc_open_socket(get_socketpath());
+    auto const app = open_application("test");
+    focus_right_output_after_opening_window_on_left_output(*this, compositor_state, app, socket_fd);
+
+    // A utility window is freestyle even though the workspace tiles new windows.
+    miral::WindowSpecification spec;
+    spec.type() = mir_window_type_utility;
+    spec.size() = mir::geometry::Size { 400, 300 };
+    auto const window = create_window(app, spec);
+
+    auto const container = first_freestyle(*compositor_state);
+    ASSERT_THAT(container, Ne(nullptr));
+    ASSERT_THAT(container->get_workspace()->num(), Eq(2));
+    EXPECT_THAT(window.top_left(), Eq(mir::geometry::Point { 800 + (1000 - 400) / 2, (600 - 300) / 2 }));
+    ipc_close_socket(socket_fd);
+}
+
+TEST_F(DoubleWindowPolicyTest, FullscreenByDefaultWindowFillsItsWorkspaceOutput)
+{
+    auto const socket_fd = ipc_open_socket(get_socketpath());
+    auto const app = open_application("test");
+    focus_right_output_after_opening_window_on_left_output(*this, compositor_state, app, socket_fd);
+
+    miral::WindowSpecification spec;
+    spec.state() = mir_window_state_fullscreen;
+    auto const window = create_window(app, spec);
+
+    auto const container = first_freestyle(*compositor_state);
+    ASSERT_THAT(container, Ne(nullptr));
+    ASSERT_THAT(container->get_workspace()->num(), Eq(2));
+    EXPECT_THAT(window.top_left(), Eq(right_output_area.top_left));
+    EXPECT_THAT(window.size(), Eq(right_output_area.size));
+    ipc_close_socket(socket_fd);
+}
+
 // ---- Binding event tests ----
 
 namespace
