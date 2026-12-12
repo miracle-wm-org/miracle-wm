@@ -3077,6 +3077,7 @@ of the list in order to gain priority.</p>
 <span class="nt">includes</span><span class="p">:</span>
 <span class="w">    </span><span class="p p-Indicator">-</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">~/.config/miracle-wm/user_config.yaml</span>
 <span class="w">    </span><span class="p p-Indicator">-</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">~/.config/miracle-wm/colors.yaml</span>
+<span class="w">    </span><span class="p p-Indicator">-</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">machine.yaml</span><span class="w"> </span><span class="c1"># Resolved to ~/.config/miracle-wm/machine.yaml</span>
 </code></pre></div>
 <h2 id="schema">Schema<a class="headerlink" href="#schema" title="Permanent link">&para;</a></h2>
 <div class="highlight"><pre><span></span><code><span class="nt">includes</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">&lt;string[]&gt;</span>
@@ -3086,7 +3087,7 @@ of the list in order to gain priority.</p>
 <dl>
 <dd>
 <p><small>required</small> <strong>type:</strong> List of strings (file paths)</p>
-<p>A list of configuration file paths to include. Each path may start with <code>~</code> to specify the user's home directory. Files are loaded in order, with later files taking priority over earlier ones.</p>
+<p>A list of configuration file paths to include. Each path may start with <code>~</code> to specify the user's home directory. Relative paths are resolved relative to the directory of the file that includes them. Files are loaded in order, with later files taking priority over earlier ones.</p>
 </dd>
 </dl>
 <h2 id="default">Default<a class="headerlink" href="#default" title="Permanent link">&para;</a></h2>
