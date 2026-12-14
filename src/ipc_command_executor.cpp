@@ -332,7 +332,8 @@ IpcValidationResult IpcCommandExecutor::process_focus(IpcCommand const& command,
         if (parse_result.scope.empty())
             return IpcValidationResult::create_failure("'focus' command expected scope but none was provided", true);
 
-        command_controller->try_select(parse_result.scope);
+        if (!command_controller->try_select(parse_result.scope))
+            return IpcValidationResult::create_failure("No container matches the given criteria", false);
         return IpcValidationResult::create_success();
     }
 

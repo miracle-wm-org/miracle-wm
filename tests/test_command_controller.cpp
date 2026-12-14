@@ -584,8 +584,9 @@ public:
 
         workspaces1.push_back(workspace1);
         workspaces2.push_back(workspace2);
-        ON_CALL(*output1, get_workspaces()).WillByDefault(Return(workspaces1));
-        ON_CALL(*output2, get_workspaces()).WillByDefault(Return(workspaces2));
+        // ReturnPointee so that workspaces added by individual tests are visible.
+        ON_CALL(*output1, get_workspaces()).WillByDefault(ReturnPointee(&workspaces1));
+        ON_CALL(*output2, get_workspaces()).WillByDefault(ReturnPointee(&workspaces2));
         ON_CALL(*output1, active()).WillByDefault(Return(workspace1));
         ON_CALL(*output2, active()).WillByDefault(Return(workspace2));
         ON_CALL(*output1, advise_workspace_active(_, _, _)).WillByDefault(Return(true));
@@ -717,6 +718,117 @@ TEST_F(TwoOutputCommandControllerTest, MovedContainerIsExcludedFromItsNewWorkspa
     // verified on destruction.
     EXPECT_TRUE(Mock::VerifyAndClearExpectations(workspace1.get()));
     EXPECT_TRUE(Mock::VerifyAndClearExpectations(workspace2.get()));
+}
+
+// ---- try_select: focusing a container switches to its workspace (#987) ----
+
+namespace
+{
+class RecordingWorkspaceFocusObserver : public NullWorkspaceObserver
+{
+public:
+    void on_workspace_focused(std::optional<uint32_t> old, uint32_t next) override
+    {
+        focused.emplace_back(old, next);
+    }
+
+    std::vector<std::pair<std::optional<uint32_t>, uint32_t>> focused;
+};
+}
+
+TEST_F(TwoOutputCommandControllerTest, TrySelectActivatesTheContainersHiddenWorkspaceBeforeSelectingIt)
+{
+    // A second workspace on output1 that is not currently shown.
+    auto const hidden_workspace = std::make_shared<NiceMock<test::MockWorkspace>>();
+    Mock::AllowLeak(hidden_workspace.get());
+    ON_CALL(*hidden_workspace, id()).WillByDefault(Return(200u));
+    ON_CALL(*hidden_workspace, num()).WillByDefault(Return(std::optional<int>(3)));
+    ON_CALL(*hidden_workspace, get_output()).WillByDefault(Return(std::static_pointer_cast<AbstractOutput>(output1)));
+    workspaces1.push_back(hidden_workspace);
+
+    auto const container = std::make_shared<NiceMock<test::MockContainer>>();
+    Mock::AllowLeak(container.get());
+    ON_CALL(*container, window()).WillByDefault(Return(window));
+    ON_CALL(*container, get_workspace()).WillByDefault(Return(hidden_workspace));
+    state->add(container);
+
+    // The workspace must be shown before the window is selected, otherwise the
+    // policy refuses to focus a window on a hidden workspace.
+    {
+        InSequence seq;
+        EXPECT_CALL(*output1, advise_workspace_active(_, 200u, _)).WillOnce(Return(true));
+        EXPECT_CALL(*window_controller, select_active_window(window));
+    }
+
+    EXPECT_TRUE(command_controller->try_select({ ContainerScope::from_container(container) }));
+
+    EXPECT_TRUE(Mock::VerifyAndClearExpectations(output1.get()));
+    EXPECT_TRUE(Mock::VerifyAndClearExpectations(window_controller.get()));
+}
+
+TEST_F(TwoOutputCommandControllerTest, TrySelectFocusesTheOutputOfTheContainersWorkspace)
+{
+    ASSERT_THAT(output_manager->focused(), Eq(output1));
+
+    // workspace2 is already shown on output2, but output1 is focused.
+    auto const container = std::make_shared<NiceMock<test::MockContainer>>();
+    Mock::AllowLeak(container.get());
+    ON_CALL(*container, window()).WillByDefault(Return(window));
+    ON_CALL(*container, get_workspace()).WillByDefault(Return(workspace2));
+    state->add(container);
+
+    EXPECT_CALL(*window_controller, select_active_window(window));
+
+    EXPECT_TRUE(command_controller->try_select({ ContainerScope::from_container(container) }));
+    EXPECT_THAT(output_manager->focused(), Eq(output2));
+
+    EXPECT_TRUE(Mock::VerifyAndClearExpectations(window_controller.get()));
+}
+
+TEST_F(TwoOutputCommandControllerTest, TrySelectDoesNotRefocusTheWorkspaceWhenItIsAlreadyActiveOnTheFocusedOutput)
+{
+    auto const observer = std::make_shared<RecordingWorkspaceFocusObserver>();
+    workspace_registry->register_interest(observer);
+
+    auto const container = std::make_shared<NiceMock<test::MockContainer>>();
+    Mock::AllowLeak(container.get());
+    ON_CALL(*container, window()).WillByDefault(Return(window));
+    ON_CALL(*container, get_workspace()).WillByDefault(Return(workspace1));
+    state->add(container);
+
+    EXPECT_CALL(*output1, advise_workspace_active(_, _, _)).Times(0);
+    EXPECT_CALL(*window_controller, select_active_window(window));
+
+    EXPECT_TRUE(command_controller->try_select({ ContainerScope::from_container(container) }));
+
+    // No redundant workspace focus event is sent to IPC clients.
+    EXPECT_THAT(observer->focused, IsEmpty());
+    EXPECT_THAT(output_manager->focused(), Eq(output1));
+
+    EXPECT_TRUE(Mock::VerifyAndClearExpectations(output1.get()));
+    EXPECT_TRUE(Mock::VerifyAndClearExpectations(window_controller.get()));
+    workspace_registry->unregister_interest(observer.get());
+}
+
+TEST_F(TwoOutputCommandControllerTest, TrySelectSelectsAContainerThatHasNoWorkspace)
+{
+    // e.g. a container that lives in the scratchpad
+    auto const container = std::make_shared<NiceMock<test::MockContainer>>();
+    Mock::AllowLeak(container.get());
+    ON_CALL(*container, window()).WillByDefault(Return(window));
+    ON_CALL(*container, get_workspace()).WillByDefault(Return(nullptr));
+    state->add(container);
+
+    EXPECT_CALL(*output1, advise_workspace_active(_, _, _)).Times(0);
+    EXPECT_CALL(*output2, advise_workspace_active(_, _, _)).Times(0);
+    EXPECT_CALL(*window_controller, select_active_window(window));
+
+    EXPECT_TRUE(command_controller->try_select({ ContainerScope::from_container(container) }));
+    EXPECT_THAT(output_manager->focused(), Eq(output1));
+
+    EXPECT_TRUE(Mock::VerifyAndClearExpectations(output1.get()));
+    EXPECT_TRUE(Mock::VerifyAndClearExpectations(output2.get()));
+    EXPECT_TRUE(Mock::VerifyAndClearExpectations(window_controller.get()));
 }
 
 // ---- create_container: window is placed on its requested output ----
