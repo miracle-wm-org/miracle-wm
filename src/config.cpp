@@ -560,6 +560,12 @@ MagnifierConfiguration FilesystemConfiguration::magnifier() const
     return options.magnifier;
 }
 
+BlurConfiguration FilesystemConfiguration::blur() const
+{
+    std::lock_guard lock(mutex);
+    return options.blur;
+}
+
 std::string const& FilesystemConfiguration::get_filename() const
 {
     return config_path;

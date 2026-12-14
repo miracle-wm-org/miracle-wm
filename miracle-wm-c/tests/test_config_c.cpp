@@ -1099,6 +1099,9 @@ TEST_F(CAPIWrapperTest, CanRoundTripConfigThroughSaveAndLoad)
     magnifier.height = 600;
     magnifier.size_increment = 200;
     miracle_config_set_magnifier(&wrapper->config, magnifier);
+
+    miracle_blur_t const blur = { false, 5, 4.f, 0.05f, 0.8f, 1.3f, 0.2f };
+    miracle_config_set_blur(&wrapper->config, blur);
     miracle_config_set_workspace_back_and_forth(&wrapper->config, false);
 
     miracle_color_rgb_t const background_color = { 0.f, 155.f / 255.f, 1.f };
@@ -1199,6 +1202,15 @@ TEST_F(CAPIWrapperTest, CanRoundTripConfigThroughSaveAndLoad)
     EXPECT_EQ(magnifier_config.width, 800);
     EXPECT_EQ(magnifier_config.height, 600);
     EXPECT_EQ(magnifier_config.size_increment, 200);
+
+    auto const blur_result = miracle_config_get_blur(loaded_config);
+    EXPECT_EQ(blur_result.enabled, false);
+    EXPECT_EQ(blur_result.passes, 5);
+    EXPECT_FLOAT_EQ(blur_result.offset, 4.f);
+    EXPECT_FLOAT_EQ(blur_result.noise, 0.05f);
+    EXPECT_FLOAT_EQ(blur_result.brightness, 0.8f);
+    EXPECT_FLOAT_EQ(blur_result.saturation, 1.3f);
+    EXPECT_FLOAT_EQ(blur_result.ignore_alpha, 0.2f);
 
     EXPECT_EQ(miracle_config_get_workspace_back_and_forth(&wrapper->config), false);
 

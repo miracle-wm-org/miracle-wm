@@ -1322,6 +1322,32 @@ extern "C"
         data->magnifier->size_increment = magnifier.size_increment;
     }
 
+    miracle_blur_t miracle_config_get_blur(const miracle_config_data_t* config)
+    {
+        auto const data = static_cast<const miracle::ConfigData*>(config->_internal);
+        return {
+            data->blur->enabled,
+            data->blur->passes,
+            data->blur->offset,
+            data->blur->noise,
+            data->blur->brightness,
+            data->blur->saturation,
+            data->blur->ignore_alpha
+        };
+    }
+
+    void miracle_config_set_blur(miracle_config_data_t* config, miracle_blur_t blur)
+    {
+        auto data = static_cast<miracle::ConfigData*>(config->_internal);
+        data->blur->enabled = blur.enabled;
+        data->blur->passes = blur.passes;
+        data->blur->offset = blur.offset;
+        data->blur->noise = blur.noise;
+        data->blur->brightness = blur.brightness;
+        data->blur->saturation = blur.saturation;
+        data->blur->ignore_alpha = blur.ignore_alpha;
+    }
+
     bool miracle_config_get_workspace_back_and_forth(const miracle_config_data_t* config)
     {
         auto data = static_cast<const miracle::ConfigData*>(config->_internal);

@@ -24,6 +24,7 @@ along with this program.  If not, see <http://www.gnu.org/licenses/>.
 #include <cstdint>
 #include <glm/glm.hpp>
 #include <mir/geometry/rectangle.h>
+#include <mir/geometry/rectangles.h>
 #include <optional>
 #include <vector>
 
@@ -72,6 +73,13 @@ struct BorderItem
     float width = 0.f;
 };
 
+/// Blur what is behind the renderable before drawing it. See [BlurPass].
+struct BlurItem
+{
+    /// Not blurred behind, in screen pixels. With std::nullopt, all of it is.
+    std::optional<mir::geometry::Rectangles> opaque_region;
+};
+
 /// A single renderable, with every decision about how it is drawn already made.
 ///
 /// This is the output of the [DrawItemResolver] and the input of the render
@@ -102,6 +110,7 @@ struct DrawItem
     /// The custom shader that the content is drawn with, if any.
     std::optional<uint8_t> shader_id;
 
+    std::optional<BlurItem> blur;
     /// Set on the first renderable of a window that has a border, which is
     /// drawn straight after it.
     std::optional<BorderItem> border;

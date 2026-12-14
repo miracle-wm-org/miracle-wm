@@ -19,6 +19,7 @@ along with this program.  If not, see <http://www.gnu.org/licenses/>.
 
 #include "compositor_state.h"
 #include "output_manager.h"
+#include "render/render_data_manager.h"
 #include "window_controller.h"
 #include <mir/scene/session.h>
 #include <mir/scene/surface.h>
@@ -34,12 +35,18 @@ ShellComponentContainer::ShellComponentContainer(
     std::shared_ptr<ShellApplicationDelegate>&& delegate,
     std::shared_ptr<OutputManager> const& output_manager,
     std::shared_ptr<CompositorState> const& compositor_state) :
-    WindowContainer(compositor_state->next_container_id(), compositor_state->render_data_manager(), window_controller, false),
+    WindowContainer(compositor_state->next_container_id(), compositor_state->render_data_manager(), window_controller),
     window_controller { window_controller },
     delegate { std::move(delegate) },
     output_manager { output_manager }
 {
     associate_to_window(window_);
+}
+
+RenderData ShellComponentContainer::make_render_data(miral::Window const& window) const
+{
+    // No workspace, outline or output culling.
+    return RenderData { .window = window };
 }
 
 void ShellComponentContainer::show()

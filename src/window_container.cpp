@@ -40,12 +40,10 @@ glm::mat4 const OCCLUSION_BYPASS = glm::scale(glm::mat4(1.f), glm::vec3(1.f, 1.f
 miracle::WindowContainer::WindowContainer(
     uint64_t id,
     std::shared_ptr<RenderDataManager> const& rdm,
-    std::shared_ptr<WindowController> const& window_controller,
-    bool enable_render_data) :
+    std::shared_ptr<WindowController> const& window_controller) :
     Container(id),
     rdm(rdm),
-    window_controller_(window_controller),
-    enable_render_data_(enable_render_data)
+    window_controller_(window_controller)
 {
 }
 
@@ -61,6 +59,12 @@ void miracle::WindowContainer::associate_to_window(miral::Window const& window)
     window_ = window;
     last_applied_transform_.reset();
     last_applied_alpha_.reset();
+    if (auto const locked = rdm.lock())
+        render_id_ = locked->add(make_render_data(window));
+}
+
+miracle::RenderData miracle::WindowContainer::make_render_data(miral::Window const& window) const
+{
     auto const workspace = get_workspace();
     auto const output = get_output();
     glm::mat4 workspace_transform(1.f);
@@ -68,21 +72,14 @@ void miracle::WindowContainer::associate_to_window(miral::Window const& window)
         workspace_transform = workspace->transform();
     if (output)
         workspace_transform = output->get_transform() * workspace_transform;
-    if (enable_render_data_)
-    {
-        if (auto const locked = rdm.lock())
-        {
-            render_id_ = locked->add({
-                RenderData {
-                            .window = window,
-                            .needs_outline = needs_outline(),
-                            .is_focused = is_focused(),
-                            .transform = get_animation_transform(),
-                            .workspace_transform = workspace_transform,
-                            .output_area = get_output()->get_area() }
-            });
-        }
-    }
+    return RenderData {
+        .window = window,
+        .needs_outline = needs_outline(),
+        .is_focused = is_focused(),
+        .transform = get_animation_transform(),
+        .workspace_transform = workspace_transform,
+        .output_area = output->get_area()
+    };
 }
 
 void miracle::WindowContainer::update_output_area()

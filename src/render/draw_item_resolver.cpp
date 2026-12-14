@@ -18,6 +18,7 @@ along with this program.  If not, see <http://www.gnu.org/licenses/>.
 #define GLM_FORCE_RADIANS
 
 #include "draw_item_resolver.h"
+#include "blur_math.h"
 #include "compositor_state.h"
 #include "config.h"
 #include "math_helpers.h"
@@ -85,6 +86,7 @@ void DrawItemResolver::resolve(
     std::vector<DrawItem>& out)
 {
     compositor_state->render_data_manager()->copy_if_changed(render_data_generation, render_data_cache);
+    blur_enabled = config->blur().enabled;
 
     // Resolving the override once pins it for the whole frame, so a concurrent
     // release on another thread cannot destroy it while it is being asked for
@@ -107,6 +109,7 @@ void DrawItemResolver::resolve(
             group = Group {};
             group.surface = surface;
             group.data = find_render_data(surface);
+            group.blurs_content = group.data != nullptr;
             group_placements.clear();
 
             // The renderable only holds a raw, non-owning surface pointer, so the
@@ -140,6 +143,7 @@ void DrawItemResolver::resolve(
         if (group_placements.empty())
         {
             emit(*renderable, group, nullptr, new_group, viewport, out);
+            add_opaque_cover(*renderable, group);
             continue;
         }
 
@@ -162,6 +166,62 @@ RenderData const* DrawItemResolver::find_render_data(ms::Surface const* surface)
     }
 
     return nullptr;
+}
+
+std::optional<BlurItem> DrawItemResolver::resolve_blur(
+    mg::Renderable const& renderable,
+    Group const& group,
+    SceneOverridePlacement const* placement,
+    bool first_in_group,
+    float alpha) const
+{
+    if (!blur_enabled || !blur::is_visible(alpha))
+        return std::nullopt;
+
+    // A translucent window is blurred behind once, under its first renderable.
+    if (blur::is_translucent(alpha))
+        return first_in_group ? std::optional<BlurItem> { BlurItem {} } : std::nullopt;
+
+    if (!group.blurs_content || !renderable.shaped())
+        return std::nullopt;
+
+    // The opaque region is meaningless while a resize stretches the buffer.
+    if (group.resize && !placement)
+        return first_in_group ? std::optional<BlurItem> { BlurItem {} } : std::nullopt;
+
+    // Subsurfaces are blurred too, as popups often draw into them, except over
+    // the window's own opaque parts.
+    auto opaque_region = renderable.opaque_region();
+    if (!first_in_group && !placement && group.opaque_cover.size() > 0)
+    {
+        if (!opaque_region)
+            opaque_region = mir::geometry::Rectangles {};
+        for (auto const& rect : group.opaque_cover)
+            opaque_region->add(rect);
+    }
+
+    return BlurItem { .opaque_region = std::move(opaque_region) };
+}
+
+void DrawItemResolver::add_opaque_cover(mg::Renderable const& renderable, Group& group) const
+{
+    if (!blur_enabled || !group.blurs_content || group.resize || blur::is_translucent(renderable.alpha()))
+        return;
+
+    if (!renderable.shaped())
+    {
+        auto const clip = renderable.clip_area();
+        group.opaque_cover.add(clip
+                ? intersection_of(renderable.screen_position(), *clip)
+                : renderable.screen_position());
+        return;
+    }
+
+    if (auto const opaque_region = renderable.opaque_region())
+    {
+        for (auto const& rect : *opaque_region)
+            group.opaque_cover.add(rect);
+    }
 }
 
 std::optional<DrawItemResolver::GroupResize> DrawItemResolver::resolve_group_resize(
@@ -288,9 +348,7 @@ void DrawItemResolver::emit(
     auto const* const tracked = group.data;
     float alpha = renderable.alpha();
 
-    // A placement applies whether or not the surface is tracked: panels and
-    // wallpapers deliberately have no render data of their own, but an override
-    // still needs to be able to relocate them.
+    // Overrides place surfaces whether or not they are tracked.
     if (placement)
     {
         alpha *= placement->opacity;
@@ -382,6 +440,8 @@ void DrawItemResolver::emit(
         else
             item.shape_size = to_vec2(screen_position.size);
     }
+
+    item.blur = resolve_blur(renderable, group, placement, first_in_group, alpha);
 
     if (first_in_group && needs_outline && group.surface)
     {

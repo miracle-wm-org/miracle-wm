@@ -103,6 +103,9 @@ public:
     bool can_animate() override;
     nlohmann::json to_json(bool is_workspace_visible) const override;
 
+protected:
+    RenderData make_render_data(miral::Window const& window) const override;
+
 private:
     std::shared_ptr<WindowController> window_controller;
     std::shared_ptr<ShellApplicationDelegate> delegate;

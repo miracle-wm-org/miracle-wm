@@ -85,10 +85,23 @@ private:
         mir::geometry::Rectangle real;
         mir::geometry::Rectangle window_rect;
         std::optional<GroupResize> resize;
+        /// Blur behind see-through content, not only when the whole window is translucent.
+        bool blurs_content = false;
+        /// Opaque parts of the group's renderables so far, not blurred behind later ones.
+        mir::geometry::Rectangles opaque_cover;
     };
 
     /// Finds the [RenderData] tracked for \p surface in [render_data_cache], if any.
     RenderData const* find_render_data(mir::scene::Surface const* surface) const;
+
+    std::optional<BlurItem> resolve_blur(
+        mir::graphics::Renderable const& renderable,
+        Group const& group,
+        SceneOverridePlacement const* placement,
+        bool first_in_group,
+        float alpha) const;
+
+    void add_opaque_cover(mir::graphics::Renderable const& renderable, Group& group) const;
 
     /// Works out how the surface group starting at \p renderables[first] is drawn
     /// while an animation is scaling its content.
@@ -127,6 +140,9 @@ private:
     /// manager's generation has advanced since the last frame.
     std::vector<RenderData> render_data_cache;
     uint64_t render_data_generation = 0;
+
+    /// Read once per frame.
+    bool blur_enabled = false;
 
     /// Scratch buffer that [SceneOverride::place] fills, reused between frames
     /// so that asking for placements costs no allocation in the steady state.

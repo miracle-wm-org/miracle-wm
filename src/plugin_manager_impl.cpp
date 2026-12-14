@@ -2349,6 +2349,7 @@ miracle::PluginConfigData PluginManagerImpl::configure()
     result.sticky_keys = accumulated.sticky_keys;
     result.touchpad = accumulated.touchpad;
     result.magnifier = accumulated.magnifier;
+    result.blur = accumulated.blur;
     result.workspace_back_and_forth = accumulated.workspace_back_and_forth;
     result.background_color = accumulated.background_color;
     return result;

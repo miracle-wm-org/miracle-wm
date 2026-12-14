@@ -35,6 +35,7 @@ set(SOURCES
     test_move_service.cpp
     test_resize_service.cpp
     test_render_data_manager.cpp
+    test_blur_math.cpp
     test_scene_override_manager.cpp
     test_carousel_layout.cpp
     test_overview_scene_override.cpp
@@ -46,6 +47,7 @@ set(SOURCES
     test_output.cpp
     test_output_move_workspace.cpp
     test_freestyle_window_container.cpp
+    test_shell_component_container.cpp
     test_plugin_managed_container.cpp
     test_leaf_container.cpp
     test_scratchpad.cpp

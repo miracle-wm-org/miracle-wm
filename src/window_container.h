@@ -29,6 +29,7 @@ namespace miracle
 {
 class WindowController;
 class RenderDataManager;
+struct RenderData;
 
 /// An intermediate container class for containers that directly hold a window.
 ///
@@ -40,7 +41,7 @@ class RenderDataManager;
 class WindowContainer : public Container
 {
 public:
-    WindowContainer(uint64_t id, std::shared_ptr<RenderDataManager> const& rdm, std::shared_ptr<WindowController> const& window_controller, bool enable_render_data = true);
+    WindowContainer(uint64_t id, std::shared_ptr<RenderDataManager> const& rdm, std::shared_ptr<WindowController> const& window_controller);
     ~WindowContainer() override;
     virtual void handle_ready() = 0;
 
@@ -204,6 +205,9 @@ public:
         bool force_redraw) override;
 
 protected:
+    /// The render data that [associate_to_window] registers for \p window.
+    virtual RenderData make_render_data(miral::Window const& window) const;
+
     /// Apply the border margins and outline for the window's fullscreen state.
     ///
     /// Fullscreen windows have neither margins nor an outline. This must be called
@@ -242,7 +246,6 @@ protected:
     std::optional<geom::Rectangle> animation_area_;
 
 private:
-    bool enable_render_data_ = true;
     bool urgent_ = false;
     bool occlusion_bypass_ = false;
     bool scale_content_to_clip_ = false;

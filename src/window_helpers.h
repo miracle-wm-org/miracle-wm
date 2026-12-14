@@ -29,6 +29,9 @@ namespace window_helpers
 {
     miral::WindowSpecification copy_from(miral::WindowInfo const&);
 
+    /// Whether \p info describes a desktop background.
+    bool is_background(miral::WindowInfo const& info);
+
     /// Unset (clear) a miral WindowSpecification optional field, supporting both the
     /// modern std::optional API (Mir >= 2.29) and the legacy mir::optional_value API.
     template <typename Optional>

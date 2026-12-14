@@ -28,7 +28,7 @@ namespace test
     {
     public:
         StubContainer() :
-            WindowContainer(0, nullptr, nullptr, false)
+            WindowContainer(0, nullptr, nullptr)
         {
         }
 
