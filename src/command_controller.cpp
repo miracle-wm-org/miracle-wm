@@ -667,7 +667,15 @@ bool CommandController::try_select(std::vector<ContainerScope> const& scope)
     if (containers.empty())
         return false;
 
-    select_container(containers[0]);
+    auto const& container = containers[0];
+    if (auto const workspace = container->get_workspace())
+    {
+        auto const output = workspace->get_output();
+        if (output && (output->active() != workspace || output_manager->focused() != output))
+            workspace_manager->request_focus(workspace->id());
+    }
+
+    select_container(container);
     return true;
 }
 

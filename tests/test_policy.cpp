@@ -1058,6 +1058,46 @@ TEST_F(DoubleWindowPolicyTest, FullscreenByDefaultWindowFillsItsWorkspaceOutput)
     ipc_close_socket(socket_fd);
 }
 
+// ---- Focusing a container by criteria ----
+
+/// https://github.com/miracle-wm-org/miracle-wm/issues/987
+TEST_F(DoubleWindowPolicyTest, FocusByConIdSwitchesToTheWorkspaceOfTheContainer)
+{
+    auto const socket_fd = ipc_open_socket(get_socketpath());
+    auto const app = open_application("test");
+
+    // Arrange: one window on the current workspace and another on a second
+    // workspace of the same output, then return to the first workspace.
+    create_window(app, miral::WindowSpecification {});
+    auto const first = compositor_state->focused_container();
+    ASSERT_THAT(first, Ne(nullptr));
+    auto const first_workspace = first->get_workspace();
+    ASSERT_THAT(first_workspace, Ne(nullptr));
+
+    run_ipc_command(socket_fd, "workspace 9");
+    create_window(app, miral::WindowSpecification {});
+    auto const target = compositor_state->focused_container();
+    ASSERT_THAT(target, Ne(nullptr));
+    ASSERT_THAT(target, Ne(first));
+    auto const target_workspace = target->get_workspace();
+    ASSERT_THAT(target_workspace, Ne(nullptr));
+    ASSERT_THAT(target_workspace->num(), Eq(9));
+    ASSERT_THAT(target_workspace->get_output(), Eq(first_workspace->get_output()));
+
+    run_ipc_command(socket_fd, "workspace " + std::to_string(first_workspace->num().value()));
+    ASSERT_THAT(compositor_state->focused_container(), Eq(first));
+    ASSERT_THAT(target_workspace->get_output()->active(), Eq(first_workspace));
+
+    // Act
+    auto const con_id = reinterpret_cast<std::uintptr_t>(target.get());
+    run_ipc_command(socket_fd, "[con_id=" + std::to_string(con_id) + "] focus");
+
+    // Expect: the target's workspace is shown and the target is focused.
+    EXPECT_THAT(target_workspace->get_output()->active(), Eq(target_workspace));
+    EXPECT_THAT(compositor_state->focused_container(), Eq(target));
+    ipc_close_socket(socket_fd);
+}
+
 // ---- Binding event tests ----
 
 namespace

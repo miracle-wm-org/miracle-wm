@@ -424,10 +424,24 @@ TEST_F(IpcCommandExecutorTest, FocusByScopeResultsInTrySelect)
     IpcCommand const command(IpcCommandType::focus, "focus", {}, {});
     parse_result.commands.push_back(command);
     parse_result.scope.push_back(ContainerScope::all());
-    EXPECT_CALL(*controller, try_select(testing::_));
+    EXPECT_CALL(*controller, try_select(testing::_)).WillOnce(Return(true));
     auto const validation_result = executor.process(parse_result);
     EXPECT_THAT(validation_result.size(), Eq(1));
     EXPECT_THAT(validation_result[0].success, Eq(true));
+}
+
+TEST_F(IpcCommandExecutorTest, FocusByScopeFailsWhenNoContainerIsSelected)
+{
+    IpcParseResult parse_result;
+    IpcCommand const command(IpcCommandType::focus, "focus", {}, {});
+    parse_result.commands.push_back(command);
+    parse_result.scope.push_back(ContainerScope::all());
+    EXPECT_CALL(*controller, try_select(testing::_)).WillOnce(Return(false));
+    auto const validation_result = executor.process(parse_result);
+    EXPECT_THAT(validation_result.size(), Eq(1));
+    EXPECT_THAT(validation_result[0].success, Eq(false));
+    EXPECT_THAT(validation_result[0].parse_error, Eq(false));
+    EXPECT_THAT(validation_result[0].error, Eq("No container matches the given criteria"));
 }
 
 TEST_F(IpcCommandExecutorTest, FocusWithWorkspaceResultsInFailureWithoutScope)
