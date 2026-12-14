@@ -86,8 +86,6 @@ void DrawItemResolver::resolve(
     std::vector<DrawItem>& out)
 {
     compositor_state->render_data_manager()->copy_if_changed(render_data_generation, render_data_cache);
-    compositor_state->render_data_manager()->copy_blurred_shell_windows_if_changed(
-        blurred_shell_generation, blurred_shell_cache);
     blur_enabled = config->blur().enabled;
 
     // Resolving the override once pins it for the whole frame, so a concurrent
@@ -111,7 +109,10 @@ void DrawItemResolver::resolve(
             group = Group {};
             group.surface = surface;
             group.data = find_render_data(surface);
-            group.blurs_content = group.data || is_blurred_shell_surface(surface);
+            // Every window miracle manages has render data, shell components
+            // included, so it is blurred behind wherever it can be seen
+            // through. Only what has none, such as the cursor, is not.
+            group.blurs_content = group.data != nullptr;
             group_placements.clear();
 
             // The renderable only holds a raw, non-owning surface pointer, so the
@@ -168,20 +169,6 @@ RenderData const* DrawItemResolver::find_render_data(ms::Surface const* surface)
     }
 
     return nullptr;
-}
-
-bool DrawItemResolver::is_blurred_shell_surface(ms::Surface const* surface) const
-{
-    if (!surface)
-        return false;
-
-    for (auto const& window : blurred_shell_cache)
-    {
-        if (window.operator std::shared_ptr<ms::Surface>().get() == surface)
-            return true;
-    }
-
-    return false;
 }
 
 std::optional<BlurItem> DrawItemResolver::resolve_blur(
@@ -375,9 +362,8 @@ void DrawItemResolver::emit(
     auto const* const tracked = group.data;
     float alpha = renderable.alpha();
 
-    // A placement applies whether or not the surface is tracked: panels and
-    // wallpapers deliberately have no render data of their own, but an override
-    // still needs to be able to relocate them.
+    // A placement applies whether or not the surface is tracked, as an
+    // override needs to be able to relocate anything that it places.
     if (placement)
     {
         alpha *= placement->opacity;

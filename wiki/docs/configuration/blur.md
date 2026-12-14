@@ -1,34 +1,10 @@
 # Blur
-Blurs the area behind windows that can be seen through.
+Blurs the area behind transparent windows.
 
 A window is blurred behind when either:
 
-- **Its content is transparent.** For example, a terminal with a translucent
-  background. Only the parts of the window that its client has not declared
-  opaque (through the Wayland opaque region) are blurred, so opaque windows cost
-  nothing, and a window with transparent rounded corners only has its corners
-  blurred.
-- **It is drawn with an alpha below 1.** This is the alpha set on the window by
-  a plugin or command, combined with the alpha of any animation and of its
-  workspace. The whole window is then blurred, including while it fades in and
-  out, and the blur fades along with it.
-
-In both cases, nothing is blurred where the window's content is fully
-transparent (an alpha of exactly 0), such as gaps the client leaves empty, or
-where the window has no content at all. Where the content is barely visible,
-such as the faint edge of a client-side shadow, the blur fades out with it (see
-[`ignore_alpha`](#ignore_alpha)).
-
-Popups, menus and tooltips are blurred behind in the same way as windows,
-including when their client draws them into subsurfaces. Where a subsurface
-sits over an opaque part of its own window, nothing is blurred behind it.
-
-Every shell surface (panels, launchers, notifications, desktop backgrounds and
-the rest) is blurred behind in the same way as windows. The cursor is not.
-
-A window deformed by a plugin geometry shader (such as wobbly windows) has its
-blur deformed with it. While it is deformed, the blur covers the whole output
-behind the window, which costs more to draw.
+- Its content is transparent (e.g. a terminal with a translucent background).
+- It is drawn with an alpha below 1.0 (e.g. by an animation or something else).
 
 ## Example
 ```yaml
@@ -61,7 +37,7 @@ blur:
 :   **type:** Boolean  
     **Default:** `true`
 
-    Whether or not windows drawn with an alpha below 1 are blurred.
+    Whether or not blur is enabled.
 
 ### `passes`
 
@@ -70,7 +46,7 @@ blur:
 
     The number of times the area behind the window is halved in size and blurred
     before it is scaled back up. Each pass roughly doubles the strength of the
-    blur, and costs more to draw.
+    blur and costs more to draw.
 
 ### `offset`
 
@@ -112,14 +88,7 @@ blur:
     The content alpha up to which the blur behind a window fades in. Where the
     window's content is fainter than this, the blur is drawn only partly, in
     proportion, so barely visible content does not get a full-strength blur
-    behind it. A client-side shadow, for example, fades to almost nothing at
-    its edge, and without this the blur would reach out to the very edge of
-    the window's surface.
-
-    Raise it to keep the blur off stronger shadows. Content more transparent
-    than this value is never fully blurred behind, though, so a high value
-    also weakens the blur behind very translucent windows. Set it to `0` to
-    blur at full strength behind anything that is not fully transparent.
+    behind it.
 
 ## Default
 ```yaml

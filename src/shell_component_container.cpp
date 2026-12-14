@@ -35,25 +35,20 @@ ShellComponentContainer::ShellComponentContainer(
     std::shared_ptr<ShellApplicationDelegate>&& delegate,
     std::shared_ptr<OutputManager> const& output_manager,
     std::shared_ptr<CompositorState> const& compositor_state) :
-    WindowContainer(compositor_state->next_container_id(), compositor_state->render_data_manager(), window_controller, false),
+    WindowContainer(compositor_state->next_container_id(), compositor_state->render_data_manager(), window_controller),
     window_controller { window_controller },
     delegate { std::move(delegate) },
-    output_manager { output_manager },
-    render_data_manager { compositor_state->render_data_manager() }
+    output_manager { output_manager }
 {
     associate_to_window(window_);
-
-    // Every shell component is blurred behind as windows are, desktop
-    // backgrounds included, so that a translucent wallpaper or panel shows a
-    // blurred view of whatever is behind it.
-    if (auto const manager = render_data_manager.lock(); manager && window_)
-        manager->add_blurred_shell_window(window_);
 }
 
-ShellComponentContainer::~ShellComponentContainer()
+RenderData ShellComponentContainer::make_render_data(miral::Window const& window) const
 {
-    if (auto const manager = render_data_manager.lock())
-        manager->remove_blurred_shell_window(window_);
+    // Shell components are drawn exactly where and how their client puts
+    // them: they belong to no workspace, are never outlined and are never
+    // culled to an output. Everything but the window is left at its default.
+    return RenderData { .window = window };
 }
 
 void ShellComponentContainer::show()

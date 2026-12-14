@@ -53,6 +53,7 @@ void DyingSurfaceManager::animate_dying_surface(std::shared_ptr<WindowContainer>
     if (!container->has_render_data())
         return;
 
+    // Shell components have render data too, but are never animated.
     if (!container->can_animate())
         return;
 

@@ -20,12 +20,22 @@ along with this program.  If not, see <http://www.gnu.org/licenses/>.
 #include <gtest/gtest.h>
 
 using namespace miracle::blur;
+namespace geom = mir::geometry;
 
 namespace
 {
 int constexpr screen_width = 1920;
 int constexpr screen_height = 1080;
-PixelRect constexpr viewport { 0, 0, screen_width, screen_height };
+
+geom::Rectangle rect(int x, int y, int width, int height)
+{
+    return {
+        { x,     y      },
+        { width, height }
+    };
+}
+
+geom::Rectangle const viewport = rect(0, 0, screen_width, screen_height);
 
 /// Screen coordinates (y down) to clip space (y up), as the renderer's
 /// projection does for vertices at depth zero.
@@ -35,7 +45,7 @@ glm::mat4 screen_to_clip()
     return glm::scale(m, glm::vec3 { 2.f / screen_width, -2.f / screen_height, 1.f });
 }
 
-PixelRect bounds_of(glm::vec2 top_left, glm::vec2 size, glm::mat4 const& transform = glm::mat4(1.f),
+geom::Rectangle bounds_of(glm::vec2 top_left, glm::vec2 size, glm::mat4 const& transform = glm::mat4(1.f),
     glm::mat4 const& display_transform = glm::mat4(1.f))
 {
     return framebuffer_bounds(top_left, size, top_left + size / 2.f, transform, glm::mat4(1.f),
@@ -46,36 +56,36 @@ PixelRect bounds_of(glm::vec2 top_left, glm::vec2 size, glm::mat4 const& transfo
 TEST(BlurMathTest, FramebufferBoundsFlipsScreenYIntoGlY)
 {
     auto const bounds = bounds_of({ 100.f, 100.f }, { 200.f, 50.f });
-    EXPECT_EQ(bounds, (PixelRect { 100, screen_height - 150, 200, 50 }));
+    EXPECT_EQ(bounds, rect(100, screen_height - 150, 200, 50));
 }
 
 TEST(BlurMathTest, FramebufferBoundsFollowsTheWindowTransformAboutItsCenter)
 {
     auto const half = glm::scale(glm::mat4(1.f), glm::vec3 { 0.5f, 0.5f, 1.f });
     auto const bounds = bounds_of({ 100.f, 100.f }, { 200.f, 100.f }, half);
-    EXPECT_EQ(bounds, (PixelRect { 150, screen_height - 175, 100, 50 }));
+    EXPECT_EQ(bounds, rect(150, screen_height - 175, 100, 50));
 }
 
 TEST(BlurMathTest, FramebufferBoundsFollowsTheDisplayTransform)
 {
     auto const inverted = glm::scale(glm::mat4(1.f), glm::vec3 { -1.f, -1.f, 1.f });
     auto const bounds = bounds_of({ 100.f, 100.f }, { 200.f, 50.f }, glm::mat4(1.f), inverted);
-    EXPECT_EQ(bounds, (PixelRect { screen_width - 300, 100, 200, 50 }));
+    EXPECT_EQ(bounds, rect(screen_width - 300, 100, 200, 50));
 }
 
 TEST(BlurMathTest, FramebufferBoundsIsOffsetByTheViewport)
 {
-    PixelRect const letterboxed { 0, 60, screen_width, screen_height };
+    auto const letterboxed = rect(0, 60, screen_width, screen_height);
     auto const bounds = framebuffer_bounds({ 0.f, 0.f }, { 10.f, 10.f }, { 5.f, 5.f }, glm::mat4(1.f),
         glm::mat4(1.f), screen_to_clip(), letterboxed);
-    EXPECT_EQ(bounds, (PixelRect { 0, 60 + screen_height - 10, 10, 10 }));
+    EXPECT_EQ(bounds, rect(0, 60 + screen_height - 10, 10, 10));
 }
 
 TEST(BlurMathTest, FramebufferBoundsRoundsOutwards)
 {
     auto const bounds = bounds_of({ 10.5f, 10.f }, { 9.f, 10.f });
-    EXPECT_EQ(bounds.x, 10);
-    EXPECT_EQ(bounds.width, 10);
+    EXPECT_EQ(bounds.left().as_int(), 10);
+    EXPECT_EQ(bounds.size.width.as_int(), 10);
 }
 
 TEST(BlurMathTest, ReachGrowsWithPassesAndOffset)
@@ -90,20 +100,20 @@ TEST(BlurMathTest, ReachGrowsWithPassesAndOffset)
 
 TEST(BlurMathTest, PadAndClampGrowsInsideTheBounds)
 {
-    EXPECT_EQ(pad_and_clamp({ 100, 100, 50, 50 }, 10, viewport), (PixelRect { 90, 90, 70, 70 }));
+    EXPECT_EQ(pad_and_clamp(rect(100, 100, 50, 50), 10, viewport), rect(90, 90, 70, 70));
 }
 
 TEST(BlurMathTest, PadAndClampStopsAtTheBounds)
 {
-    EXPECT_EQ(pad_and_clamp({ 5, 5, 50, 50 }, 10, viewport), (PixelRect { 0, 0, 65, 65 }));
-    EXPECT_EQ(pad_and_clamp({ screen_width - 10, 0, 10, 10 }, 10, viewport),
-        (PixelRect { screen_width - 20, 0, 20, 20 }));
+    EXPECT_EQ(pad_and_clamp(rect(5, 5, 50, 50), 10, viewport), rect(0, 0, 65, 65));
+    EXPECT_EQ(pad_and_clamp(rect(screen_width - 10, 0, 10, 10), 10, viewport),
+        rect(screen_width - 20, 0, 20, 20));
 }
 
 TEST(BlurMathTest, PadAndClampIsEmptyOutsideTheBounds)
 {
-    EXPECT_TRUE(pad_and_clamp({ -500, -500, 100, 100 }, 10, viewport).empty());
-    EXPECT_TRUE(pad_and_clamp({ screen_width + 50, 0, 100, 100 }, 10, viewport).empty());
+    EXPECT_TRUE(is_empty(pad_and_clamp(rect(-500, -500, 100, 100), 10, viewport)));
+    EXPECT_TRUE(is_empty(pad_and_clamp(rect(screen_width + 50, 0, 100, 100), 10, viewport)));
 }
 
 TEST(BlurMathTest, LevelSizeHalvesRoundingUpAndNeverReachesZero)
@@ -125,43 +135,37 @@ TEST(BlurMathTest, TranslucencyAndVisibilityFollowAlpha)
 
 TEST(BlurMathTest, SubtractWithoutHolesIsTheWholeRect)
 {
-    PixelRect const window { 10, 20, 300, 200 };
-    EXPECT_EQ(subtract(window, {}), std::vector<PixelRect> { window });
+    auto const window = rect(10, 20, 300, 200);
+    EXPECT_EQ(subtract(window, {}), std::vector<geom::Rectangle> { window });
 }
 
 TEST(BlurMathTest, SubtractOfAFullyOpaqueWindowIsEmpty)
 {
-    PixelRect const window { 10, 20, 300, 200 };
+    auto const window = rect(10, 20, 300, 200);
     EXPECT_TRUE(subtract(window, { window }).empty());
-    EXPECT_TRUE(subtract(window, {
-                                     { 0, 0, 400, 400 }
-    })
+    EXPECT_TRUE(subtract(window, { rect(0, 0, 400, 400) })
             .empty());
 }
 
 TEST(BlurMathTest, SubtractOfAHoleOutsideLeavesTheRect)
 {
-    PixelRect const window { 10, 20, 300, 200 };
-    EXPECT_EQ(subtract(window, {
-                                   { 500, 500, 10, 10 }
-    }),
-        std::vector<PixelRect> { window });
+    auto const window = rect(10, 20, 300, 200);
+    EXPECT_EQ(subtract(window, { rect(500, 500, 10, 10) }),
+        std::vector<geom::Rectangle> { window });
 }
 
 TEST(BlurMathTest, SubtractLeavesTheUncoveredAreaWithoutOverlap)
 {
-    PixelRect const window { 0, 0, 100, 100 };
-    auto const pieces = subtract(window, {
-                                             { 25, 25, 50, 50 }
-    });
+    auto const window = rect(0, 0, 100, 100);
+    auto const pieces = subtract(window, { rect(25, 25, 50, 50) });
     EXPECT_EQ(pieces.size(), 4u);
 
     long long total = 0;
     for (auto const& piece : pieces)
     {
         total += area(piece);
-        EXPECT_TRUE(intersection(piece, { 25, 25, 50, 50 }).empty());
-        EXPECT_EQ(intersection(piece, window), piece);
+        EXPECT_TRUE(is_empty(intersection_of(piece, rect(25, 25, 50, 50))));
+        EXPECT_EQ(intersection_of(piece, window), piece);
     }
     EXPECT_EQ(total, 100 * 100 - 50 * 50);
 }
@@ -169,11 +173,8 @@ TEST(BlurMathTest, SubtractLeavesTheUncoveredAreaWithoutOverlap)
 TEST(BlurMathTest, SubtractOfAnOpaqueBodyLeavesTheCorners)
 {
     // A client with rounded corners declares everything but its corners opaque.
-    PixelRect const window { 0, 0, 100, 100 };
-    auto const pieces = subtract(window, {
-                                             { 8, 0, 84,  100 },
-                                             { 0, 8, 100, 84  }
-    });
+    auto const window = rect(0, 0, 100, 100);
+    auto const pieces = subtract(window, { rect(8, 0, 84, 100), rect(0, 8, 100, 84) });
     EXPECT_EQ(pieces.size(), 4u);
     for (auto const& piece : pieces)
         EXPECT_EQ(area(piece), 64);
@@ -181,37 +182,29 @@ TEST(BlurMathTest, SubtractOfAnOpaqueBodyLeavesTheCorners)
 
 TEST(BlurMathTest, SubtractFallsBackToTheBoundingBoxPastMaxPieces)
 {
-    PixelRect const window { 0, 0, 100, 100 };
-    auto const pieces = subtract(window, {
-                                             { 25, 25, 50, 50 }
-    },
+    auto const window = rect(0, 0, 100, 100);
+    auto const pieces = subtract(window, { rect(25, 25, 50, 50) },
         2);
-    EXPECT_EQ(pieces, std::vector<PixelRect> { window });
+    EXPECT_EQ(pieces, std::vector<geom::Rectangle> { window });
 }
 
 TEST(BlurMathTest, OverlappingRegionsMustMerge)
 {
-    EXPECT_TRUE(must_merge({
-        { 0,  0, 100, 100 },
-        { 90, 0, 100, 100 }
-    }));
+    EXPECT_TRUE(must_merge({ rect(0, 0, 100, 100),
+        rect(90, 0, 100, 100) }));
 }
 
 TEST(BlurMathTest, DistantRegionsAreBlurredApart)
 {
-    EXPECT_FALSE(must_merge({
-        { 0,   0,   10, 10 },
-        { 990, 990, 10, 10 }
-    }));
+    EXPECT_FALSE(must_merge({ rect(0, 0, 10, 10),
+        rect(990, 990, 10, 10) }));
 }
 
 TEST(BlurMathTest, RegionsThatFillTheirBoundingBoxMerge)
 {
     // Touching but not overlapping, and covering the whole box between them.
-    EXPECT_TRUE(must_merge({
-        { 0,  0, 50, 100 },
-        { 50, 0, 50, 100 }
-    }));
+    EXPECT_TRUE(must_merge({ rect(0, 0, 50, 100),
+        rect(50, 0, 50, 100) }));
 }
 
 TEST(BlurMathTest, OpacityFollowsAlpha)

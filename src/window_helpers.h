@@ -29,9 +29,7 @@ namespace window_helpers
 {
     miral::WindowSpecification copy_from(miral::WindowInfo const&);
 
-    /// Whether \p info describes a desktop background: a surface beneath the
-    /// applications that is attached to every edge of its output, so that it
-    /// covers all of it.
+    /// Whether \p info describes a desktop background.
     bool is_background(miral::WindowInfo const& info);
 
     /// Unset (clear) a miral WindowSpecification optional field, supporting both the

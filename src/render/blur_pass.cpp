@@ -179,9 +179,14 @@ glm::vec4 window_rect_of(WindowParams const& window)
     };
 }
 
-blur::PixelRect to_pixel_rect(geom::Rectangle const& rect)
+glm::vec2 top_left_of(geom::Rectangle const& rect)
 {
-    return { rect.top_left.x.as_int(), rect.top_left.y.as_int(), rect.size.width.as_int(), rect.size.height.as_int() };
+    return { static_cast<float>(rect.left().as_int()), static_cast<float>(rect.top().as_int()) };
+}
+
+glm::vec2 bottom_right_of(geom::Rectangle const& rect)
+{
+    return { static_cast<float>(rect.right().as_int()), static_cast<float>(rect.bottom().as_int()) };
 }
 
 glm::vec2 uv_max_of(glm::ivec2 valid, glm::ivec2 allocated)
@@ -333,9 +338,9 @@ void BlurPass::run_kawase(Program const& program, Level const& src, glm::ivec2 s
     glDrawArrays(GL_TRIANGLES, 0, 3);
 }
 
-glm::ivec2 BlurPass::blur_region(blur::PixelRect const& region, GLuint source_framebuffer)
+glm::ivec2 BlurPass::blur_region(geom::Rectangle const& region, GLuint source_framebuffer)
 {
-    glm::ivec2 const base { region.width, region.height };
+    glm::ivec2 const base { region.size.width.as_int(), region.size.height.as_int() };
     if (levels.size() < static_cast<size_t>(passes + 1))
         levels.resize(static_cast<size_t>(passes + 1));
     for (int i = 0; i <= passes; ++i)
@@ -346,8 +351,8 @@ glm::ivec2 BlurPass::blur_region(blur::PixelRect const& region, GLuint source_fr
     glBindFramebuffer(GL_READ_FRAMEBUFFER, source_framebuffer);
     glBindFramebuffer(GL_DRAW_FRAMEBUFFER, levels[0].framebuffer);
     glBlitFramebuffer(
-        region.x, region.y, region.x + region.width, region.y + region.height,
-        0, 0, region.width, region.height,
+        region.left().as_int(), region.top().as_int(), region.right().as_int(), region.bottom().as_int(),
+        0, 0, base.x, base.y,
         GL_COLOR_BUFFER_BIT, GL_NEAREST);
 
     // A pass must overwrite its target, not blend into it.
@@ -422,14 +427,14 @@ void BlurPass::draw(DrawItem const& item)
     // seen through, and only those are blurred behind.
     opaque.clear();
     if (item.blur->opaque_region)
-    {
-        for (auto const& rect : *item.blur->opaque_region)
-            opaque.push_back(to_pixel_rect(rect));
-    }
+        opaque.assign(item.blur->opaque_region->begin(), item.blur->opaque_region->end());
     glm::ivec2 const content_lo { glm::floor(content_min) };
     glm::ivec2 const content_hi { glm::ceil(content_max) };
     auto const pieces = blur::subtract(
-        { content_lo.x, content_lo.y, content_hi.x - content_lo.x, content_hi.y - content_lo.y },
+        geom::Rectangle {
+            { content_lo.x,                content_lo.y                },
+            { content_hi.x - content_lo.x, content_hi.y - content_lo.y }
+    },
         opaque);
     if (pieces.empty())
         return;
@@ -439,7 +444,10 @@ void BlurPass::draw(DrawItem const& item)
     GLint gl_viewport[4];
     glGetIntegerv(GL_DRAW_FRAMEBUFFER_BINDING, &draw_framebuffer);
     glGetIntegerv(GL_VIEWPORT, gl_viewport);
-    blur::PixelRect const viewport { gl_viewport[0], gl_viewport[1], gl_viewport[2], gl_viewport[3] };
+    geom::Rectangle const viewport {
+        { gl_viewport[0], gl_viewport[1] },
+        { gl_viewport[2], gl_viewport[3] }
+    };
     int const padding = blur::reach(passes, offset);
 
     // Pieces are clipped to the content, as the whole pixels of the
@@ -457,8 +465,8 @@ void BlurPass::draw(DrawItem const& item)
         // could be worked out here, so the whole of the output's backdrop is
         // blurred. Shaders are only attached while a window is animating.
         for (auto const& piece : pieces)
-            visible.push_back({ glm::max(glm::vec2 { piece.x, piece.y }, content_min),
-                glm::min(glm::vec2 { piece.x + piece.width, piece.y + piece.height }, content_max) });
+            visible.push_back({ glm::max(top_left_of(piece), content_min),
+                glm::min(bottom_right_of(piece), content_max) });
         regions.push_back(viewport);
     }
     else
@@ -468,8 +476,8 @@ void BlurPass::draw(DrawItem const& item)
         for (auto const& piece : pieces)
         {
             Piece const clipped {
-                glm::max(glm::vec2 { piece.x, piece.y }, content_min),
-                glm::min(glm::vec2 { piece.x + piece.width, piece.y + piece.height }, content_max)
+                glm::max(top_left_of(piece), content_min),
+                glm::min(bottom_right_of(piece), content_max)
             };
             auto const bounds = blur::framebuffer_bounds(
                 clipped.min,
@@ -479,7 +487,7 @@ void BlurPass::draw(DrawItem const& item)
                 item.window.workspace_transform,
                 world_to_clip,
                 viewport);
-            if (blur::pad_and_clamp(bounds, 0, viewport).empty())
+            if (blur::is_empty(blur::pad_and_clamp(bounds, 0, viewport)))
                 continue;
             visible.push_back(clipped);
             regions.push_back(blur::pad_and_clamp(bounds, padding, viewport));
@@ -489,7 +497,7 @@ void BlurPass::draw(DrawItem const& item)
         if (regions.size() > 1 && blur::must_merge(regions))
             regions = { blur::bounding_box(regions) };
     }
-    if (visible.empty() || regions.front().empty())
+    if (visible.empty() || blur::is_empty(regions.front()))
         return;
 
     ScopedRenderTarget const restore_target;
@@ -549,7 +557,7 @@ void BlurPass::draw(DrawItem const& item)
         auto const& locations = locations_of(*program);
         auto const& result = levels[0];
         glUniform4f(locations.backdrop_rect,
-            static_cast<float>(region.x), static_cast<float>(region.y),
+            static_cast<float>(region.left().as_int()), static_cast<float>(region.top().as_int()),
             static_cast<float>(result.allocated.x), static_cast<float>(result.allocated.y));
         auto const uv_max = uv_max_of(base, result.allocated);
         glUniform2f(locations.backdrop_uv_max, uv_max.x, uv_max.y);

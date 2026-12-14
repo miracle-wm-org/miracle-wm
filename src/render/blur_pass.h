@@ -124,8 +124,11 @@ private:
 
     /// Copies \p region of \p source_framebuffer and blurs it into [levels][0].
     ///
+    /// \p region is in framebuffer pixels, with its origin at the bottom left
+    /// (see [blur::framebuffer_bounds]).
+    ///
     /// \returns the size of the region, which is the valid part of [levels][0]
-    glm::ivec2 blur_region(blur::PixelRect const& region, GLuint source_framebuffer);
+    glm::ivec2 blur_region(mir::geometry::Rectangle const& region, GLuint source_framebuffer);
 
     /// Runs one kawase pass from the \p src_size part of \p src into the
     /// \p dst_size part of \p dst.
@@ -151,8 +154,10 @@ private:
     std::vector<Level> levels;
 
     /// Scratch buffers, reused between draws.
-    std::vector<blur::PixelRect> opaque;
-    std::vector<blur::PixelRect> regions;
+    /// In screen coordinates.
+    std::vector<mir::geometry::Rectangle> opaque;
+    /// In framebuffer pixels, see [blur_region].
+    std::vector<mir::geometry::Rectangle> regions;
     std::vector<Vertex> vertices;
 };
 }
