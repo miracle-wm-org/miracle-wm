@@ -43,7 +43,11 @@ namespace test
         MOCK_METHOD(mir::geometry::Rectangle, input_bounds, (), (const, override));
         MOCK_METHOD(mir::geometry::Point, top_left, (), (const, override));
         MOCK_METHOD(mir::geometry::Size, window_size, (), (const, override));
+#ifdef MIR_VERSION_2_33_OR_GREATER
+        MOCK_METHOD((std::pair<mir::graphics::RenderableList, mir::scene::Surface::RenderableState>), generate_renderables, (mir::compositor::CompositorID), (const, override));
+#else
         MOCK_METHOD(mir::graphics::RenderableList, generate_renderables, (mir::compositor::CompositorID), (const, override));
+#endif
         MOCK_METHOD(MirWindowType, type, (), (const, override));
         MOCK_METHOD(MirWindowState, state, (), (const, override));
         MOCK_METHOD(mir::scene::SurfaceStateTracker, state_tracker, (), (const, override));

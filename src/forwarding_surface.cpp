@@ -179,6 +179,20 @@ mir::geometry::Size ForwardingSurface::window_size() const
     return surface_->window_size();
 }
 
+#ifdef MIR_VERSION_2_33_OR_GREATER
+auto ForwardingSurface::generate_renderables(mir::compositor::CompositorID id) const
+    -> std::pair<mir::graphics::RenderableList, mir::scene::Surface::RenderableState>
+{
+    auto [renderables, state] = surface_->generate_renderables(id);
+    mir::graphics::RenderableList result;
+    result.reserve(renderables.size());
+
+    for (auto const& renderable : renderables)
+        result.push_back(std::make_shared<RenderableForwarder>(renderable, shared_from_this()));
+
+    return { std::move(result), state };
+}
+#else
 mir::graphics::RenderableList ForwardingSurface::generate_renderables(mir::compositor::CompositorID id) const
 {
     mir::graphics::RenderableList result;
@@ -188,6 +202,7 @@ mir::graphics::RenderableList ForwardingSurface::generate_renderables(mir::compo
 
     return result;
 }
+#endif
 
 MirWindowType ForwardingSurface::type() const
 {

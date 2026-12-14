@@ -52,7 +52,11 @@ public:
     mir::geometry::Rectangle input_bounds() const override;
     mir::geometry::Point top_left() const override;
     mir::geometry::Size window_size() const override;
+#ifdef MIR_VERSION_2_33_OR_GREATER
+    auto generate_renderables(mir::compositor::CompositorID id) const -> std::pair<mir::graphics::RenderableList, mir::scene::Surface::RenderableState> override;
+#else
     mir::graphics::RenderableList generate_renderables(mir::compositor::CompositorID id) const override;
+#endif
     MirWindowType type() const override;
     MirWindowState state() const override;
     auto state_tracker() const -> mir::scene::SurfaceStateTracker override;

@@ -93,10 +93,17 @@ public:
         return mir::geometry::Size();
     }
 
+#ifdef MIR_VERSION_2_33_OR_GREATER
+    auto generate_renderables(mir::compositor::CompositorID id) const -> std::pair<mir::graphics::RenderableList, mir::scene::Surface::RenderableState> override
+    {
+        return { mir::graphics::RenderableList(), mir::scene::Surface::RenderableState::Latest };
+    }
+#else
     mir::graphics::RenderableList generate_renderables(mir::compositor::CompositorID id) const override
     {
         return mir::graphics::RenderableList();
     }
+#endif
 
     MirWindowType type() const override
     {
