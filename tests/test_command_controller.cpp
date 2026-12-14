@@ -688,6 +688,37 @@ TEST_F(TwoOutputCommandControllerTest, MoveContainerToWorkspaceOnDifferentOutput
     ASSERT_TRUE(command_controller->try_move_to_workspace({}, 2, false));
 }
 
+TEST_F(TwoOutputCommandControllerTest, MovedContainerIsExcludedFromItsNewWorkspacesSwitchAnimation)
+{
+    auto const container = std::make_shared<NiceMock<test::MockContainer>>();
+    Mock::AllowLeak(container.get());
+    state->add(container);
+    state->focus_container(container);
+
+    ON_CALL(*container, get_output()).WillByDefault(Return(std::static_pointer_cast<AbstractOutput>(output1)));
+    ON_CALL(*container, get_workspace()).WillByDefault(Return(workspace1));
+
+    // Grafting the container onto output2 places it on workspace2.
+    auto const base_container = std::static_pointer_cast<Container>(container);
+    EXPECT_CALL(*output2, graft(base_container))
+        .WillOnce([&](std::shared_ptr<Container> const&)
+    {
+        ON_CALL(*container, get_workspace()).WillByDefault(Return(workspace2));
+    });
+
+    // The window is already on screen, so it must not take part in the
+    // animation of the workspace that it is joining.
+    EXPECT_CALL(*workspace2, exclude_from_transition(base_container));
+    EXPECT_CALL(*workspace1, exclude_from_transition(_)).Times(0);
+
+    ASSERT_TRUE(command_controller->try_move_to_workspace({}, 2, false));
+
+    // The fixture's mocks are leaked, so their expectations would never be
+    // verified on destruction.
+    EXPECT_TRUE(Mock::VerifyAndClearExpectations(workspace1.get()));
+    EXPECT_TRUE(Mock::VerifyAndClearExpectations(workspace2.get()));
+}
+
 // ---- create_container: window is placed on its requested output ----
 
 TEST_F(TwoOutputCommandControllerTest, FreestyleWindowIsPlacedOnRequestedOutput)

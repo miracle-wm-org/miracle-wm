@@ -156,6 +156,29 @@ namespace geometry_helpers
     }
 
     /**
+     * @brief Computes the top-left point that centres a rectangle of @p size within @p area
+     *
+     * When @p size is larger than @p area in a dimension, the result is clamped to the
+     * top-left of @p area in that dimension so that the start of the rectangle stays visible.
+     *
+     * @param area The rectangle to centre within
+     * @param size The size of the rectangle being centred
+     * @return mir::geometry::Point The top-left of the centred rectangle
+     */
+    inline mir::geometry::Point centred_in(mir::geometry::Rectangle const& area, mir::geometry::Size const& size)
+    {
+        auto const centre_offset = [](int area_extent, int extent)
+        {
+            return area_extent > extent ? (area_extent - extent) / 2 : 0;
+        };
+
+        return mir::geometry::Point {
+            area.top_left.x.as_int() + centre_offset(area.size.width.as_int(), size.width.as_int()),
+            area.top_left.y.as_int() + centre_offset(area.size.height.as_int(), size.height.as_int())
+        };
+    }
+
+    /**
      * @brief Converts position and size vectors back to a mir::geometry::Rectangle
      *
      * @param position The top-left position as a 2D float vector

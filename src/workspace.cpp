@@ -31,6 +31,7 @@ along with this program.  If not, see <http://www.gnu.org/licenses/>.
 #include "window_container.h"
 #include "workspace_observer.h"
 
+#include <algorithm>
 #include <cassert>
 #include <glm/gtx/transform.hpp>
 #include <mir/log.h>
@@ -142,6 +143,13 @@ std::shared_ptr<Container> foreach_node_internal(
     }
 
     return nullptr;
+}
+
+/// Whether [weak] refers to [container], compared by ownership so that it does
+/// not need to be locked. An expired [weak] never matches a live [container].
+bool is_same_container(std::weak_ptr<Container> const& weak, std::shared_ptr<Container> const& container)
+{
+    return !weak.owner_before(container) && !container.owner_before(weak);
 }
 
 geom::Rectangle get_output_area(std::shared_ptr<AbstractOutput> const& output)
@@ -271,6 +279,11 @@ void Workspace::delete_container(std::shared_ptr<Container> const& container)
             lock->last_selected_container.reset();
     }
 
+    std::erase_if(transition_excluded, [&](auto const& weak)
+    {
+        return weak.expired() || is_same_container(weak, container);
+    });
+
     if (is_empty())
         registry->advise_empty(id());
 }
@@ -340,7 +353,26 @@ uint64_t Workspace::begin_transition()
     // workspace was picked to replace a sibling moved to another output) would be
     // undone when that hide completes, leaving the active workspace invisible.
     animator->remove_by_animation_handle(animation_handle);
+
+    // Exclusions only ever apply to the transition that they were made during.
+    // Whatever comes next (e.g. switching away from the workspace that a window
+    // was just moved to) must move every window.
+    clear_transition_exclusions();
     return ++sync.lock()->animation_generation;
+}
+
+void Workspace::clear_transition_exclusions()
+{
+    is_transitioning = false;
+    transition_excluded.clear();
+}
+
+bool Workspace::is_excluded_from_transition(std::shared_ptr<Container> const& container) const
+{
+    return std::ranges::any_of(transition_excluded, [&](auto const& weak)
+    {
+        return is_same_container(weak, container);
+    });
 }
 
 void Workspace::append_transition_animation(AnimationData&& data, bool is_hiding, uint64_t generation)
@@ -348,6 +380,8 @@ void Workspace::append_transition_animation(AnimationData&& data, bool is_hiding
     data.workspace = from_workspace(std::dynamic_pointer_cast<AbstractWorkspace>(shared_from_this()));
     if (name().has_value())
         data.workspace_name = name().value();
+
+    is_transitioning = true;
 
     std::weak_ptr<Workspace> const that = std::dynamic_pointer_cast<Workspace>(shared_from_this());
     animator->append(Animation(
@@ -388,7 +422,10 @@ void Workspace::append_transition_animation(AnimationData&& data, bool is_hiding
             locked->transform(matrix);
             locked->alpha(alpha);
             if (asr.is_complete)
+            {
+                locked->clear_transition_exclusions();
                 locked->on_animation_end(is_hiding);
+            }
         });
     }, plugin_manager));
 }
@@ -605,7 +642,7 @@ void Workspace::placement_policy(WindowPlacementPolicy policy)
 void Workspace::transform(glm::mat4 const& transform)
 {
     sync.lock()->transform_ = transform;
-    for_each_container([transform](auto const& container)
+    for_each_transition_target([transform](auto const& container)
     {
         container->set_workspace_transform(transform);
     });
@@ -619,10 +656,20 @@ glm::mat4 Workspace::transform() const
 void Workspace::alpha(float a)
 {
     sync.lock()->alpha_ = a;
-    for_each_container([a](auto const& container)
+    for_each_transition_target([a](auto const& container)
     {
         container->set_workspace_alpha(a);
     });
+}
+
+void Workspace::exclude_from_transition(std::shared_ptr<Container> const& container)
+{
+    if (!is_transitioning)
+        return;
+
+    transition_excluded.push_back(container);
+    container->set_workspace_transform(glm::mat4(1.f));
+    container->set_workspace_alpha(1.f);
 }
 
 float Workspace::alpha() const
@@ -741,6 +788,34 @@ void Workspace::remove_other_container(std::shared_ptr<Container> const& contain
     {
         return other.lock() == container;
     });
+}
+
+void Workspace::for_each_transition_target(std::function<void(std::shared_ptr<Container> const&)> const& f)
+{
+    if (transition_excluded.empty())
+    {
+        for_each_container(f);
+        return;
+    }
+
+    // The tiling root would forward the change to every one of its descendants,
+    // so we visit its windows one at a time instead in order to skip the
+    // excluded ones.
+    if (root_)
+    {
+        foreach_node_internal([&](std::shared_ptr<Container> const& node)
+        {
+            if (!Container::as_parent(node) && !is_excluded_from_transition(node))
+                f(node);
+            return false;
+        }, root_);
+    }
+
+    for (auto const& other : other_containers)
+    {
+        if (auto const locked = other.lock(); locked && !is_excluded_from_transition(locked))
+            f(locked);
+    }
 }
 
 void Workspace::for_each_container(std::function<void(std::shared_ptr<Container> const&)> const& f)

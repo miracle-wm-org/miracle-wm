@@ -93,6 +93,11 @@ namespace test
             return animations[static_cast<size_t>(event)];
         }
 
+        void set_animation_definition(AnimateableEvent event, AnimationDefinition const& definition)
+        {
+            animations[static_cast<size_t>(event)] = definition;
+        }
+
         [[nodiscard]] bool are_animations_enabled() const override
         {
             return animations_enabled;

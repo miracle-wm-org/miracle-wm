@@ -19,6 +19,7 @@ of the list in order to gain priority.
 includes:
     - ~/.config/miracle-wm/user_config.yaml
     - ~/.config/miracle-wm/colors.yaml
+    - machine.yaml # Resolved to ~/.config/miracle-wm/machine.yaml
 ```
 
 ## Schema
@@ -33,7 +34,7 @@ includes: <string[]>
 
 :   <small>required</small> **type:** List of strings (file paths)
 
-    A list of configuration file paths to include. Each path may start with `~` to specify the user's home directory. Files are loaded in order, with later files taking priority over earlier ones.
+    A list of configuration file paths to include. Each path may start with `~` to specify the user's home directory. Relative paths are resolved relative to the directory of the file that includes them. Files are loaded in order, with later files taking priority over earlier ones.
 
 ## Default
 ```yaml
