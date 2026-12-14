@@ -1434,8 +1434,7 @@ extern "C"
     /// \param magnifier the magnifier config
     void miracle_config_set_magnifier(miracle_config_data_t* config, miracle_magnifier_t magnifier);
 
-    /// Defines the blur that is applied behind every window that is drawn
-    /// with an alpha below 1.
+    /// Defines the blur behind windows that can be seen through.
     typedef struct
     {
         /// Whether blur is enabled.
@@ -1468,10 +1467,7 @@ extern "C"
         /// Defaults to 1.1.
         float saturation;
 
-        /// The content alpha, in [0, 1], up to which the blur behind it fades
-        /// in. Barely visible content, such as the tail of a client-side
-        /// shadow, is only blurred behind in proportion. 0 blurs at full
-        /// strength behind anything that is not fully transparent.
+        /// The content alpha, in [0, 1], up to which the blur fades in.
         ///
         /// Defaults to 0.05.
         float ignore_alpha;

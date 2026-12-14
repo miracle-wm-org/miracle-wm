@@ -25,29 +25,22 @@ along with this program.  If not, see <http://www.gnu.org/licenses/>.
 #include <mir/geometry/rectangle.h>
 #include <vector>
 
-/// Pure geometry used by the blur, kept free of GL so that it can be tested.
+/// GL-free geometry for the blur.
 namespace miracle::blur
 {
 
-/// Whether \p rect covers no pixels at all.
 inline bool is_empty(mir::geometry::Rectangle const& rect)
 {
     return rect.size.width.as_int() <= 0 || rect.size.height.as_int() <= 0;
 }
 
-/// The bounding box, in framebuffer pixels, of the screen-space quad at
-/// \p top_left with \p size once it has gone through the same transforms that
-/// the window vertex shader applies:
+/// The framebuffer-pixel bounding box of a screen-space quad transformed as
+/// the window vertex shader does:
 ///
 ///   to_clip * workspace_transform * (transform * (p - center) + center)
 ///
-/// The returned rectangle, like \p viewport, is in framebuffer pixels with its
-/// origin at the bottom left as GL has it (the space of `gl_FragCoord`,
-/// `glViewport` and `glBlitFramebuffer`), so its `top_left` is the corner with
-/// the smallest coordinates, which is its bottom left on screen.
-///
-/// \param to_clip `display_transform * screen_to_gl_coords`
-/// \param viewport the GL viewport that clip space is mapped onto
+/// The result and \p viewport have GL's bottom-left origin, so `top_left` is
+/// the bottom-left corner on screen.
 inline mir::geometry::Rectangle framebuffer_bounds(
     glm::vec2 top_left,
     glm::vec2 size,
@@ -69,8 +62,7 @@ inline mir::geometry::Rectangle framebuffer_bounds(
     {
         glm::vec4 const local = transform * (glm::vec4 { corner, 0.f, 1.f } - c) + c;
         glm::vec4 const clip = to_clip * workspace_transform * local;
-        // A vertex behind the eye has no meaningful projection; clamping w keeps
-        // it from flipping across the screen and only ever grows the box.
+        // Clamp w so a vertex behind the eye grows the box instead of flipping it.
         float const w = std::max(clip.w, 1e-4f);
         glm::vec2 const ndc = glm::vec2 { clip } / w;
         glm::vec2 const px {
@@ -81,13 +73,12 @@ inline mir::geometry::Rectangle framebuffer_bounds(
         max = glm::max(max, px);
     }
 
-    // Keep the box from overflowing int when a projection runs away.
+    // Keep a runaway projection from overflowing int.
     float constexpr limit = 1 << 24;
     min = glm::clamp(min, glm::vec2 { -limit }, glm::vec2 { limit });
     max = glm::clamp(max, glm::vec2 { -limit }, glm::vec2 { limit });
 
-    // Round outwards, but forgive the float error of the projection so that a
-    // box on whole pixels does not grow by one.
+    // Round outwards, tolerating float error.
     float constexpr tolerance = 1e-3f;
     int const x0 = static_cast<int>(std::floor(min.x + tolerance));
     int const y0 = static_cast<int>(std::floor(min.y + tolerance));
@@ -99,12 +90,8 @@ inline mir::geometry::Rectangle framebuffer_bounds(
     };
 }
 
-/// How far, in full resolution pixels, the colour of one pixel spreads with
-/// \p passes dual-kawase passes taken \p offset apart.
-///
-/// Each downsample pass samples half a texel times \p offset away at its own
-/// resolution and each upsample pass a whole texel, so pass `i` (counting from
-/// zero) reaches `1.5 * offset * 2^(i + 1)` full resolution pixels.
+/// How far, in full resolution pixels, one pixel spreads over \p passes.
+/// Pass `i` reaches `1.5 * offset * 2^(i + 1)`: half a texel down, a whole texel up.
 inline int reach(int passes, float offset)
 {
     float total = 0.f;
@@ -113,7 +100,6 @@ inline int reach(int passes, float offset)
     return static_cast<int>(std::ceil(total));
 }
 
-/// Grows \p rect by \p padding on every side, then clips it to \p bounds.
 inline mir::geometry::Rectangle pad_and_clamp(
     mir::geometry::Rectangle const& rect, int padding, mir::geometry::Rectangle const& bounds)
 {
@@ -127,8 +113,6 @@ inline mir::geometry::Rectangle pad_and_clamp(
     };
 }
 
-/// The size of the texture at mip-like \p level of a blur whose full
-/// resolution region is \p base: halved per level, rounded up, never below 1.
 inline glm::ivec2 level_size(glm::ivec2 base, int level)
 {
     glm::ivec2 size = base;
@@ -137,19 +121,15 @@ inline glm::ivec2 level_size(glm::ivec2 base, int level)
     return size;
 }
 
-/// Maps screen coordinates onto the texture coordinates of a window's buffer,
-/// as the axis-aligned quad that the window is drawn with does.
+/// Maps screen coordinates onto the texture coordinates of an axis-aligned quad.
 struct ContentMap
 {
-    /// The corner of the quad with the smallest screen coordinates, and the
-    /// texture coordinates drawn there.
     glm::vec2 position_min { 0.f };
     glm::vec2 texcoord_at_min { 0.f };
-    /// The opposite corner of the quad, and the texture coordinates drawn there.
     glm::vec2 position_max { 1.f };
     glm::vec2 texcoord_at_max { 1.f };
 
-    /// The texture coordinate drawn at \p position, extrapolated past the quad.
+    /// Extrapolates past the quad.
     [[nodiscard]] glm::vec2 texcoord_at(glm::vec2 position) const
     {
         glm::vec2 const extent = position_max - position_min;
@@ -160,20 +140,15 @@ struct ContentMap
         return texcoord_at_min + t * (texcoord_at_max - texcoord_at_min);
     }
 
-    /// The smallest and largest texture coordinates that the quad draws;
-    /// anything outside of them is not part of the window's content.
     [[nodiscard]] glm::vec2 texcoord_lo() const { return glm::min(texcoord_at_min, texcoord_at_max); }
     [[nodiscard]] glm::vec2 texcoord_hi() const { return glm::max(texcoord_at_min, texcoord_at_max); }
 
-    /// Moves the quad by \p offset in screen coordinates.
     [[nodiscard]] ContentMap shifted(glm::vec2 offset) const
     {
         return { position_min + offset, texcoord_at_min, position_max + offset, texcoord_at_max };
     }
 };
 
-/// The [ContentMap] of the axis-aligned quad with the \p count vertices at
-/// \p positions, drawing \p texcoords.
 inline ContentMap content_map(glm::vec2 const* positions, glm::vec2 const* texcoords, int count)
 {
     ContentMap map;
@@ -195,23 +170,16 @@ inline ContentMap content_map(glm::vec2 const* positions, glm::vec2 const* texco
     return map;
 }
 
-/// How strongly the blur is drawn behind a window drawn with \p alpha.
-///
-/// The blur follows the window's alpha, so that a window fading out does not
-/// leave a blurred rectangle behind it.
 inline float opacity(float alpha)
 {
     return std::clamp(alpha, 0.f, 1.f);
 }
 
-/// Whether a window drawn with \p alpha is see-through as a whole, so that
-/// everything behind it is blurred whatever its content.
 inline bool is_translucent(float alpha)
 {
     return alpha < 0.999f;
 }
 
-/// Whether a window drawn with \p alpha can be seen at all.
 inline bool is_visible(float alpha)
 {
     return alpha > 0.001f;
@@ -224,10 +192,7 @@ inline long long area(mir::geometry::Rectangle const& rect)
         : static_cast<long long>(rect.size.width.as_int()) * rect.size.height.as_int();
 }
 
-/// The smallest rectangle that holds every non-empty rectangle of \p rects.
-///
-/// Unlike [mir::geometry::Rectangles::bounding_rectangle], this works on the
-/// scratch vectors of the blur directly, with no copy.
+/// Ignores empty rectangles.
 inline mir::geometry::Rectangle bounding_box(std::vector<mir::geometry::Rectangle> const& rects)
 {
     bool first = true;
@@ -258,11 +223,7 @@ inline mir::geometry::Rectangle bounding_box(std::vector<mir::geometry::Rectangl
 
 /// The parts of \p from that none of \p holes cover, as non-overlapping rectangles.
 ///
-/// Used to find where a window's content is see-through: \p from is the window
-/// and \p holes is the opaque region that its client declared.
-///
-/// \param max_pieces past this many pieces, their bounding box is returned
-///        instead, so that a ragged opaque region cannot cost a pass per pixel.
+/// \param max_pieces past this many, their bounding box is returned instead
 inline std::vector<mir::geometry::Rectangle> subtract(
     mir::geometry::Rectangle const& from,
     std::vector<mir::geometry::Rectangle> const& holes,
@@ -287,7 +248,7 @@ inline std::vector<mir::geometry::Rectangle> subtract(
                 continue;
             }
 
-            // Whatever of the piece lies above, below, left and right of the cut.
+            // Above, below, left and right of the cut.
             int const piece_left = piece.left().as_int();
             int const piece_top = piece.top().as_int();
             int const piece_right = piece.right().as_int();
@@ -319,13 +280,9 @@ inline std::vector<mir::geometry::Rectangle> subtract(
     return pieces;
 }
 
-/// Whether the padded regions \p regions must be blurred as one, over their
-/// bounding box, and not one by one.
-///
-/// Each region is blurred from what the framebuffer holds when its turn comes,
-/// so a region whose margin reaches into another would blur that one's already
-/// blurred result a second time. Regions that overlap are therefore always
-/// merged, as are regions that would cover more pixels apart than together.
+/// Whether \p regions must be blurred as one over their bounding box: when
+/// they overlap (else one would blur the other's result again), or when that
+/// covers no more pixels than blurring them apart.
 inline bool must_merge(std::vector<mir::geometry::Rectangle> const& regions)
 {
     long long total = 0;

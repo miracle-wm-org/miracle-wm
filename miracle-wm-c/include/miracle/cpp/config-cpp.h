@@ -131,18 +131,16 @@ struct MIRACLE_WM_CONFIG_API SimulatedSecondaryClickConfiguration
     bool operator==(const SimulatedSecondaryClickConfiguration&) const = default;
 };
 
-/// Blurs the area behind every window that is drawn with an alpha below 1.
+/// Blurs the area behind windows that can be seen through.
 struct MIRACLE_WM_CONFIG_API BlurConfiguration
 {
     static constexpr int min_passes = 1;
     static constexpr int max_passes = 6;
 
     bool enabled = true;
-    /// Number of dual-kawase downsample (and upsample) passes, clamped to
-    /// [min_passes, max_passes]. Each pass halves the resolution, so the
-    /// strength of the blur grows quickly with it.
+    /// Clamped to [min_passes, max_passes].
     int passes = 3;
-    /// How far apart, in pixels of the current pass, the samples are taken.
+    /// Distance between samples, in pixels of the current pass.
     float offset = 2.5f;
     /// Amount of noise mixed into the result to hide banding.
     float noise = 0.02f;
@@ -150,11 +148,7 @@ struct MIRACLE_WM_CONFIG_API BlurConfiguration
     float brightness = 1.f;
     /// Saturation of the blurred result, where 1 leaves it unchanged.
     float saturation = 1.1f;
-    /// Content alpha up to which the blur behind it fades in, in [0, 1].
-    /// Content below this is barely visible (the faint tail of a client-side
-    /// shadow, say), so the blur behind it is weakened in proportion instead
-    /// of being drawn at full strength. 0 blurs at full strength behind
-    /// anything that is not fully transparent.
+    /// Content alpha, in [0, 1], up to which the blur fades in.
     float ignore_alpha = 0.05f;
 
     bool operator==(const BlurConfiguration&) const = default;

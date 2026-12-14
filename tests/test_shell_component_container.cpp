@@ -40,9 +40,7 @@ public:
     {
     }
 
-    /// The container is built without an output manager on purpose: shell
-    /// components register their render data without asking for an output,
-    /// which may not exist yet.
+    // No output manager: none is needed to register render data.
     std::shared_ptr<ShellComponentContainer> make_container()
     {
         return std::make_shared<ShellComponentContainer>(
@@ -108,7 +106,6 @@ TEST_F(ShellComponentContainerTest, RenderDataIsRemovedWithTheContainer)
 
 TEST_F(ShellComponentContainerTest, CannotAnimate)
 {
-    // DyingSurfaceManager relies on this to keep shell components out of the
-    // close animation, now that they have render data.
+    // Keeps shell components out of the close animation.
     EXPECT_FALSE(make_container()->can_animate());
 }

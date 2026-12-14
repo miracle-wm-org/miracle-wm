@@ -45,9 +45,7 @@ ShellComponentContainer::ShellComponentContainer(
 
 RenderData ShellComponentContainer::make_render_data(miral::Window const& window) const
 {
-    // Shell components are drawn exactly where and how their client puts
-    // them: they belong to no workspace, are never outlined and are never
-    // culled to an output. Everything but the window is left at its default.
+    // No workspace, outline or output culling.
     return RenderData { .window = window };
 }
 

@@ -608,7 +608,7 @@ pub struct MagnifierConfiguration {
     pub size_increment: Option<i32>,
 }
 
-/// Blur applied behind every window drawn with an alpha below 1.
+/// Blur behind windows that can be seen through.
 ///
 /// Fields left as `None` keep the compositor default.
 #[derive(Debug, Clone, Default, Serialize)]
@@ -630,10 +630,7 @@ pub struct BlurConfiguration {
     /// Saturation of the result, where `1.0` leaves it unchanged.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub saturation: Option<f32>,
-    /// Content alpha, in `0.0..=1.0`, up to which the blur behind it fades in.
-    /// Barely visible content, such as the tail of a client-side shadow, is
-    /// only blurred behind in proportion. `0.0` blurs at full strength behind
-    /// anything that is not fully transparent.
+    /// Content alpha, in `0.0..=1.0`, up to which the blur fades in.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub ignore_alpha: Option<f32>,
 }
@@ -749,7 +746,7 @@ pub struct Configuration {
     #[serde(skip_serializing_if = "Option::is_none")]
     pub magnifier: Option<MagnifierConfiguration>,
 
-    /// Blur behind translucent windows.
+    /// Blur behind windows that can be seen through.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub blur: Option<BlurConfiguration>,
 

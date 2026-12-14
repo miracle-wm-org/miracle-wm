@@ -205,11 +205,7 @@ public:
         bool force_redraw) override;
 
 protected:
-    /// Build the render data that [associate_to_window] registers for \p window.
-    ///
-    /// The default describes the window as it sits on its workspace and output.
-    /// Containers that are drawn differently override this, so that the
-    /// renderer draws them as they expect.
+    /// The render data that [associate_to_window] registers for \p window.
     virtual RenderData make_render_data(miral::Window const& window) const;
 
     /// Apply the border margins and outline for the window's fullscreen state.

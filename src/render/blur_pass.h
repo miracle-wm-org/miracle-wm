@@ -39,23 +39,7 @@ class Program;
 class ProgramCache;
 struct ProgramKey;
 
-/// Blurs what has already been drawn behind a [DrawItem] that asks for it
-/// with [DrawItem::blur], so that the item's content can then be drawn over
-/// the blurred backdrop.
-///
-/// For each item, the pass:
-///
-///  1. works out which parts of the item can be seen through: its content
-///     quad, less the opaque region that its client declared;
-///  2. copies the part of the bound framebuffer behind those parts into a
-///     texture, and blurs it with dual-kawase passes;
-///  3. draws the blurred backdrop back in the shape of the content, through a
-///     program that is placed, deformed and shaped exactly as the one that the
-///     [ContentPass] draws the content with.
-///
-/// Everything about the blur lives here. The rest of the renderer only decides
-/// which items are blurred, and runs the pass before the [ContentPass].
-///
+/// Blurs the backdrop behind each [DrawItem] with [DrawItem::blur] set.
 /// Must only be used with the renderer's GL context current.
 class BlurPass
 {
@@ -65,20 +49,14 @@ public:
         ProgramCache& programs);
     ~BlurPass();
 
-    /// Call at the start of every frame, before any [draw].
-    ///
-    /// \param config how every item of the frame is blurred
-    /// \param world_to_clip takes a position in screen pixels to clip space
+    /// \param world_to_clip takes screen pixels to clip space
     void begin_frame(BlurConfiguration const& config, glm::mat4 const& world_to_clip);
 
-    /// Blurs the backdrop of \p item into the bound framebuffer. Does nothing
-    /// unless the item asks for it.
-    ///
-    /// The draw and read framebuffers and the viewport are restored afterwards.
+    /// Restores the draw and read framebuffers and the viewport afterwards.
     void draw(DrawItem const& item);
 
 private:
-    /// A grow-only, linearly filtered render target for one level of the blur.
+    /// A grow-only render target for one level of the blur.
     struct Level
     {
         glm::ivec2 allocated { 0, 0 };
@@ -88,7 +66,6 @@ private:
         void ensure(glm::ivec2 size);
     };
 
-    /// The uniforms of the blur's own effects, which no other program has.
     struct EffectLocations
     {
         GLint offset = -1;
@@ -101,37 +78,26 @@ private:
         GLint ignore_alpha = -1;
     };
 
-    /// A vertex of the quads that the backdrop is drawn back with.
     struct Vertex
     {
         glm::vec3 position;
         glm::vec2 uv;
     };
 
-    /// Builds the down- and upsample programs the first time they are needed.
-    ///
-    /// \returns false if they cannot be built, which is only tried once
+    /// \returns false if the programs cannot be built, which is only tried once
     bool ensure_kawase();
 
-    /// \returns the program that draws the backdrop back for \p key, or the
-    ///          same without its geometry shader, or nullptr
+    /// \returns the program for \p key, falling back to one without its
+    ///          geometry shader, or nullptr
     Program const* select(ProgramKey key);
 
-    /// \returns the locations of the blur's own uniforms in \p program,
-    ///          looked up (and its backdrop sampler pointed at its unit) the
-    ///          first time it is seen
     EffectLocations const& locations_of(Program const& program);
 
-    /// Copies \p region of \p source_framebuffer and blurs it into [levels][0].
+    /// Blurs \p region, in framebuffer pixels, into [levels][0].
     ///
-    /// \p region is in framebuffer pixels, with its origin at the bottom left
-    /// (see [blur::framebuffer_bounds]).
-    ///
-    /// \returns the size of the region, which is the valid part of [levels][0]
+    /// \returns the size of the valid part of [levels][0]
     glm::ivec2 blur_region(mir::geometry::Rectangle const& region, GLuint source_framebuffer);
 
-    /// Runs one kawase pass from the \p src_size part of \p src into the
-    /// \p dst_size part of \p dst.
     void run_kawase(Program const& program, Level const& src, glm::ivec2 src_size, Level const& dst, glm::ivec2 dst_size);
 
     std::shared_ptr<mir::graphics::GLRenderingProvider> const gl_interface;
@@ -139,7 +105,6 @@ private:
 
     BlurConfiguration config;
     glm::mat4 world_to_clip { 1.f };
-    /// Clamped from [config].
     int passes = 0;
     float offset = 0.f;
 
@@ -149,15 +114,13 @@ private:
 
     std::vector<std::pair<Program const*, EffectLocations>> effect_locations;
 
-    /// One target per level: [0] holds the copied backdrop at full resolution,
-    /// and each one after it is half the size of the one before.
+    /// [0] is full resolution; each level after it is half the size.
     std::vector<Level> levels;
 
     /// Scratch buffers, reused between draws.
-    /// In screen coordinates.
-    std::vector<mir::geometry::Rectangle> opaque;
-    /// In framebuffer pixels, see [blur_region].
-    std::vector<mir::geometry::Rectangle> regions;
+    std::vector<mir::geometry::Rectangle> opaque; // Screen coordinates
+    std::vector<mir::geometry::Rectangle> regions; // Framebuffer pixels
+
     std::vector<Vertex> vertices;
 };
 }

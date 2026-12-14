@@ -109,9 +109,6 @@ void DrawItemResolver::resolve(
             group = Group {};
             group.surface = surface;
             group.data = find_render_data(surface);
-            // Every window miracle manages has render data, shell components
-            // included, so it is blurred behind wherever it can be seen
-            // through. Only what has none, such as the cursor, is not.
             group.blurs_content = group.data != nullptr;
             group_placements.clear();
 
@@ -181,30 +178,19 @@ std::optional<BlurItem> DrawItemResolver::resolve_blur(
     if (!blur_enabled || !blur::is_visible(alpha))
         return std::nullopt;
 
-    // A window is blurred behind wherever it can be seen through: all of it
-    // while it is drawn translucent...
-    //
-    // Only its first renderable is, as the rest of them (its subsurfaces) are
-    // drawn over its own translucent content, which must not be blurred.
+    // A translucent window is blurred behind once, under its first renderable.
     if (blur::is_translucent(alpha))
         return first_in_group ? std::optional<BlurItem> { BlurItem {} } : std::nullopt;
 
-    // ...and otherwise wherever its own content has an alpha channel and its
-    // client has not declared it opaque. Windows, popups and shell components
-    // are blurred this way, but not the cursor.
     if (!group.blurs_content || !renderable.shaped())
         return std::nullopt;
 
-    // The opaque region describes the buffer where it is committed, which
-    // says nothing about it while a resize stretches it.
+    // The opaque region is meaningless while a resize stretches the buffer.
     if (group.resize && !placement)
         return first_in_group ? std::optional<BlurItem> { BlurItem {} } : std::nullopt;
 
-    // Every renderable of the surface is blurred behind, not only the first:
-    // popups and menus are often drawn into subsurfaces over an empty or
-    // transparent main surface. Where an earlier renderable of the same
-    // surface is opaque, what is behind is the window's own content, which is
-    // not blurred.
+    // Subsurfaces are blurred too, as popups often draw into them, except over
+    // the window's own opaque parts.
     auto opaque_region = renderable.opaque_region();
     if (!first_in_group && !placement && group.opaque_cover.size() > 0)
     {
@@ -362,8 +348,7 @@ void DrawItemResolver::emit(
     auto const* const tracked = group.data;
     float alpha = renderable.alpha();
 
-    // A placement applies whether or not the surface is tracked, as an
-    // override needs to be able to relocate anything that it places.
+    // Overrides place surfaces whether or not they are tracked.
     if (placement)
     {
         alpha *= placement->opacity;

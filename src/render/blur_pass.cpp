@@ -45,23 +45,16 @@ using namespace miracle;
 
 namespace
 {
-/// The texture unit that the blurred backdrop is bound to: clear of the units
-/// that a client buffer binds its planes to, and of `u_src` and `u_original`.
+/// Clear of the units used by client buffer planes, `u_src` and `u_original`.
 constexpr int backdrop_texture_unit = 10;
 static_assert(backdrop_texture_unit > modules::src_texture_unit);
 static_assert(backdrop_texture_unit > modules::original_texture_unit);
 
-// NOTE: The effects below fill the effect slot of [shader_modules], so they
-// read their input through `src(uv)` and never see a sampler of the input.
+// The effects below fill the effect slot of [shader_modules], reading their input through `src(uv)`.
 
-/// The uniforms shared by both kawase effects, which read the previous level
-/// through `src`. Samples are kept off the edge of the level's valid region,
-/// which is all that `src` can see.
 constexpr std::string_view kawase_common = R"(
-// How far apart the samples are taken, in texels of the level that is read.
-uniform float u_blur_offset;
-// Half of one texel of the level that is read, in its [0, 1] coordinates.
-uniform vec2 u_blur_halfpixel;
+uniform float u_blur_offset; // In texels of the level being read
+uniform vec2 u_blur_halfpixel; // In [0, 1] coordinates of the level being read
 
 vec4 tap(vec2 uv)
 {
@@ -69,7 +62,6 @@ vec4 tap(vec2 uv)
 }
 )";
 
-/// The dual-kawase downsample: the center and the four diagonal neighbours.
 constexpr std::string_view kawase_down_body = R"(
 vec4 effect(vec2 uv)
 {
@@ -83,7 +75,6 @@ vec4 effect(vec2 uv)
 }
 )";
 
-/// The dual-kawase upsample: a ring of eight samples, the diagonals weighted double.
 constexpr std::string_view kawase_up_body = R"(
 vec4 effect(vec2 uv)
 {
@@ -100,21 +91,14 @@ vec4 effect(vec2 uv)
 }
 )";
 
-/// Draws the blurred backdrop beneath a window's content. It is drawn by a
-/// program that places, deforms and shapes it exactly as the content is, and
-/// `src` reads the content itself.
+/// Drawn with the content's own program, where `src` reads the content.
 constexpr std::string_view backdrop_effect = R"(
 uniform sampler2D u_backdrop;
-// xy: where the blurred region starts, in framebuffer pixels.
-// zw: the allocated size of u_backdrop, in pixels.
-uniform vec4 u_backdrop_rect;
-// The texture coordinate of the center of the last texel of u_backdrop that
-// holds this region; the texture may be larger than the region.
-uniform vec2 u_backdrop_uv_max;
+uniform vec4 u_backdrop_rect; // xy: region origin, zw: allocated size (framebuffer px)
+uniform vec2 u_backdrop_uv_max; // Center of the last texel that holds the region
 uniform float u_blur_noise;
 uniform float u_blur_brightness;
 uniform float u_blur_saturation;
-// The content alpha up to which the blur fades in; 0 for none.
 uniform float u_blur_ignore_alpha;
 
 float blur_hash(vec2 p)
@@ -124,21 +108,15 @@ float blur_hash(vec2 p)
 
 vec4 effect(vec2 uv)
 {
-    // Nothing of the window is drawn where its content is entirely
-    // transparent, so there is nothing to blur behind there either.
     float content_alpha = src(uv).a;
     if (content_alpha <= 0.0)
         return vec4(0.0);
 
-    // Barely visible content, like the faint tail of a client-side shadow,
-    // is only blurred behind in proportion, so that the blur does not reach
-    // out past what can be seen of the window.
     float strength = u_blur_ignore_alpha > 0.0
         ? smoothstep(0.0, u_blur_ignore_alpha, content_alpha)
         : 1.0;
 
-    // The backdrop holds the framebuffer region 1:1, so the fragment's own
-    // position finds it however the output is rotated and the window deformed.
+    // 1:1 with the framebuffer, so gl_FragCoord survives rotation and deformation.
     vec2 halfpixel = vec2(0.5) / u_backdrop_rect.zw;
     vec2 backdrop_uv = clamp((gl_FragCoord.xy - u_backdrop_rect.xy) / u_backdrop_rect.zw, halfpixel, u_backdrop_uv_max);
     vec3 color = texture(u_backdrop, backdrop_uv).rgb;
@@ -165,9 +143,7 @@ std::unique_ptr<Program> build_kawase(std::string_view body)
         }));
 }
 
-/// The area that a window is drawn in, the way the place slot wants it. The
-/// same as the [ContentPass] hands it over, so that a geometry shader deforms
-/// the backdrop just as it deforms the content.
+/// Must match [ContentPass], so a geometry shader deforms the backdrop as it does the content.
 glm::vec4 window_rect_of(WindowParams const& window)
 {
     auto const& rect = window.window_rect;
@@ -194,7 +170,6 @@ glm::vec2 uv_max_of(glm::ivec2 valid, glm::ivec2 allocated)
     return (glm::vec2 { valid } - 0.5f) / glm::vec2 { allocated };
 }
 
-/// Saves the read framebuffer and restores it when it goes out of scope.
 class ScopedReadFramebuffer
 {
 public:
@@ -224,7 +199,6 @@ void BlurPass::Level::ensure(glm::ivec2 size)
     allocated = glm::max(size, allocated);
     texture = make_gl_texture(geom::Size { allocated.x, allocated.y });
 
-    // Linear filtering is what lets every kawase sample average four texels.
     glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_LINEAR);
     glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_LINEAR);
     glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_S, GL_CLAMP_TO_EDGE);
@@ -279,7 +253,7 @@ Program const* BlurPass::select(ProgramKey key)
     if (auto const* const program = programs.get(key))
         return program;
 
-    // Better a backdrop that does not follow its window than none at all.
+    // Fall back to no geometry shader rather than no blur.
     if (!key.deform)
         return nullptr;
 
@@ -306,7 +280,6 @@ BlurPass::EffectLocations const& BlurPass::locations_of(Program const& program)
         .ignore_alpha = program.uniform_location("u_blur_ignore_alpha"),
     };
 
-    // Which texture unit a sampler reads never changes, so it is set for good.
     program.use();
     if (auto const backdrop = program.uniform_location("u_backdrop"); backdrop >= 0)
         glUniform1i(backdrop, backdrop_texture_unit);
@@ -320,7 +293,6 @@ void BlurPass::run_kawase(Program const& program, Level const& src, glm::ivec2 s
     glBindFramebuffer(GL_DRAW_FRAMEBUFFER, dst.framebuffer);
     glViewport(0, 0, dst_size.x, dst_size.y);
 
-    // `src` reads only the part of the level that holds this region.
     program.use();
     program.set(PassChain::bind_inputs(
         PassSource { .texture_id = src.texture },
@@ -334,7 +306,6 @@ void BlurPass::run_kawase(Program const& program, Level const& src, glm::ivec2 s
     glUniform1f(locations.offset, offset);
     glUniform2f(locations.halfpixel, 0.5f / static_cast<float>(src_size.x), 0.5f / static_cast<float>(src_size.y));
 
-    // The full-screen triangle is worked out from gl_VertexID alone.
     glDrawArrays(GL_TRIANGLES, 0, 3);
 }
 
@@ -346,8 +317,7 @@ glm::ivec2 BlurPass::blur_region(geom::Rectangle const& region, GLuint source_fr
     for (int i = 0; i <= passes; ++i)
         levels[static_cast<size_t>(i)].ensure(blur::level_size(base, i));
 
-    // The backdrop cannot be sampled from the framebuffer that is being drawn
-    // into, so it is copied out first.
+    // Can't sample the framebuffer being drawn to, so copy it out.
     glBindFramebuffer(GL_READ_FRAMEBUFFER, source_framebuffer);
     glBindFramebuffer(GL_DRAW_FRAMEBUFFER, levels[0].framebuffer);
     glBlitFramebuffer(
@@ -355,7 +325,6 @@ glm::ivec2 BlurPass::blur_region(geom::Rectangle const& region, GLuint source_fr
         0, 0, base.x, base.y,
         GL_COLOR_BUFFER_BIT, GL_NEAREST);
 
-    // A pass must overwrite its target, not blend into it.
     ScopedBlendDisable const no_blend;
     for (int i = 0; i < passes; ++i)
     {
@@ -385,9 +354,7 @@ void BlurPass::draw(DrawItem const& item)
     bool const top_row_first = texture->layout() == mg::gl::Texture::Layout::TopRowFirst;
     auto const& client = dynamic_cast<ClientSampler const&>(texture->shader(programs));
 
-    // Step 1: Pick the program. It is the one that draws the content, but with
-    // the backdrop as its effect, so that the backdrop lands exactly beneath
-    // the content however it is transformed, deformed or rounded.
+    // Step 1: Use the content's program with the backdrop as its effect.
     auto const* const program = select(ProgramKey {
         .place = modules::Place::window,
         .deform = item.window.geometry_shader_id,
@@ -400,8 +367,7 @@ void BlurPass::draw(DrawItem const& item)
     if (!program)
         return;
 
-    // Step 2: Find where the content is drawn, from the same quad that the
-    // [ContentPass] draws it with.
+    // Step 2: Find where the content is drawn.
     auto const quad = item.dest
         ? mgl::tessellate_texture_into_rectangle(
               *item.dest, renderable.buffer()->size(), renderable.src_bounds(), top_row_first, item.clip)
@@ -423,8 +389,7 @@ void BlurPass::draw(DrawItem const& item)
     }
     auto const content_map = blur::content_map(quad_positions.data(), quad_texcoords.data(), quad_vertices);
 
-    // Step 3: Only the parts that the client has not declared opaque can be
-    // seen through, and only those are blurred behind.
+    // Step 3: Leave out the opaque region.
     opaque.clear();
     if (item.blur->opaque_region)
         opaque.assign(item.blur->opaque_region->begin(), item.blur->opaque_region->end());
@@ -439,7 +404,7 @@ void BlurPass::draw(DrawItem const& item)
     if (pieces.empty())
         return;
 
-    // Step 4: Work out which parts of the framebuffer have to be blurred.
+    // Step 4: Find the framebuffer regions to blur.
     GLint draw_framebuffer = 0;
     GLint gl_viewport[4];
     glGetIntegerv(GL_DRAW_FRAMEBUFFER_BINDING, &draw_framebuffer);
@@ -450,8 +415,7 @@ void BlurPass::draw(DrawItem const& item)
     };
     int const padding = blur::reach(passes, offset);
 
-    // Pieces are clipped to the content, as the whole pixels of the
-    // subtraction may poke out of a quad on fractional coordinates.
+    // Whole-pixel pieces may poke past a fractional quad, so they are clipped to it.
     struct Piece
     {
         glm::vec2 min;
@@ -461,9 +425,7 @@ void BlurPass::draw(DrawItem const& item)
     regions.clear();
     if (item.window.geometry_shader_id)
     {
-        // A geometry shader may move the window anywhere, past any bounds that
-        // could be worked out here, so the whole of the output's backdrop is
-        // blurred. Shaders are only attached while a window is animating.
+        // A geometry shader can move the window anywhere, so blur the whole viewport.
         for (auto const& piece : pieces)
             visible.push_back({ glm::max(top_left_of(piece), content_min),
                 glm::min(bottom_right_of(piece), content_max) });
@@ -471,8 +433,7 @@ void BlurPass::draw(DrawItem const& item)
     }
     else
     {
-        // Where each piece lands in the framebuffer, grown by a margin for the
-        // samples near its edge to land in. Pieces that are off-screen are dropped.
+        // Pad each piece for its edge samples, and drop the off-screen ones.
         for (auto const& piece : pieces)
         {
             Piece const clipped {
@@ -493,7 +454,6 @@ void BlurPass::draw(DrawItem const& item)
             regions.push_back(blur::pad_and_clamp(bounds, padding, viewport));
         }
 
-        // Pieces whose margins meet are blurred together, see [blur::must_merge].
         if (regions.size() > 1 && blur::must_merge(regions))
             regions = { blur::bounding_box(regions) };
     }
@@ -511,8 +471,7 @@ void BlurPass::draw(DrawItem const& item)
         glBindFramebuffer(GL_DRAW_FRAMEBUFFER, static_cast<GLuint>(draw_framebuffer));
         glViewport(gl_viewport[0], gl_viewport[1], gl_viewport[2], gl_viewport[3]);
 
-        // Step 5: Draw the blurred backdrop back, in the shape of the content.
-        // A single region holds every piece; otherwise each has its own.
+        // Step 5: Draw the blurred backdrop in the shape of the content.
         vertices.clear();
         auto const add_piece = [&](Piece const& piece)
         {
@@ -550,8 +509,7 @@ void BlurPass::draw(DrawItem const& item)
             .alpha = opacity,
             .corner_radius = item.corner_radius,
         });
-        // A geometry shader may read the window's own uniforms. They are set
-        // first, so that none of them can stand in for the blur's.
+        // Set first, so the window's uniforms can't override the blur's.
         program->set(*item.window.uniforms);
 
         auto const& locations = locations_of(*program);

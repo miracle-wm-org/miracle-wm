@@ -318,8 +318,7 @@ auto Renderer::render(mg::RenderableList const& renderables) const -> RendererFr
     items.clear();
     resolver->resolve(renderables, viewport, items);
 
-    // Steps 3 to 5: Blur behind each item that asks for it, then draw its
-    // content over that, followed by its border.
+    // Steps 3 to 5: Blur, content, border.
     for (auto const& item : items)
     {
         if (item.blur)

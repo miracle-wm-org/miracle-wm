@@ -37,8 +37,7 @@ geom::Rectangle rect(int x, int y, int width, int height)
 
 geom::Rectangle const viewport = rect(0, 0, screen_width, screen_height);
 
-/// Screen coordinates (y down) to clip space (y up), as the renderer's
-/// projection does for vertices at depth zero.
+/// Screen coordinates (y down) to clip space (y up), as the renderer does.
 glm::mat4 screen_to_clip()
 {
     glm::mat4 m = glm::translate(glm::mat4(1.f), glm::vec3 { -1.f, 1.f, 0.f });

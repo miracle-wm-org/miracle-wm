@@ -71,8 +71,7 @@ using RendererFramebufferPtr = std::unique_ptr<mir::graphics::Framebuffer>;
 ///  1. **Frame**: the [FrameUniforms] that every program reads are updated.
 ///  2. **Resolve**: the [DrawItemResolver] turns the renderables into
 ///     [DrawItem]s, each of which says exactly how one renderable is drawn.
-///  3. **Blur**: the [BlurPass] blurs what is already drawn behind each item
-///     that asks for it, so that the item is drawn over a blurred backdrop.
+///  3. **Blur**: the [BlurPass] blurs the backdrop of each item that asks for it.
 ///  4. **Content**: the [ContentPass] draws each item. A multi-pass custom
 ///     shader runs through a [PassChain] on the way.
 ///  5. **Border**: the [BorderPass] draws the border of each item that has one.

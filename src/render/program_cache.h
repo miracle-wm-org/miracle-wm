@@ -128,9 +128,7 @@ public:
     /// Sets the uniforms that a plugin gave to a window.
     void set(std::vector<ShaderUniform> const& uniforms) const;
 
-    /// \returns the location of the uniform \p name, or -1 if the program
-    ///          has no such uniform. For the uniforms of a [EffectRef::Kind::builtin]
-    ///          effect, which only the pass that owns the effect knows about.
+    /// \returns -1 if the program has no uniform \p name
     GLint uniform_location(char const* name) const;
 
 private:
@@ -196,15 +194,14 @@ struct EffectRef
         border_color,
         /// Draws with the pass [pass] of the registered window shader [shader_id].
         custom,
-        /// Draws with [source], an effect that a render pass of the compositor
-        /// owns. The pass sets the effect's own uniforms itself.
+        /// Draws with [source], whose uniforms the owning render pass sets.
         builtin
     };
 
     Kind kind = Kind::identity;
     uint8_t shader_id = 0;
     uint8_t pass = 0;
-    /// Only for [Kind::builtin]. Must outlive the cache: a string literal.
+    /// Only for [Kind::builtin]. Must outlive the cache.
     std::string_view source;
 
     bool operator==(EffectRef const&) const = default;

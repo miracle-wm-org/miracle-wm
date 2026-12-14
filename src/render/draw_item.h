@@ -73,12 +73,10 @@ struct BorderItem
     float width = 0.f;
 };
 
-/// Asks for what is already drawn behind a renderable to be blurred before
-/// the renderable is drawn over it. See [BlurPass].
+/// Blur what is behind the renderable before drawing it. See [BlurPass].
 struct BlurItem
 {
-    /// The parts of the renderable that its client declared opaque, in screen
-    /// pixels, which are not blurred behind. With std::nullopt, all of it is.
+    /// Not blurred behind, in screen pixels. With std::nullopt, all of it is.
     std::optional<mir::geometry::Rectangles> opaque_region;
 };
 
@@ -112,8 +110,6 @@ struct DrawItem
     /// The custom shader that the content is drawn with, if any.
     std::optional<uint8_t> shader_id;
 
-    /// Set when the backdrop of the renderable is blurred, straight before it
-    /// is drawn.
     std::optional<BlurItem> blur;
     /// Set on the first renderable of a window that has a border, which is
     /// drawn straight after it.
