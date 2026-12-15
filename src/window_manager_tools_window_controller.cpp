@@ -238,7 +238,6 @@ void WindowManagerToolsWindowController::process_animation(
     try
     {
         auto const& rectangle = result.rectangle;
-        bool size_clamped = false;
 
         if (!container->window())
             return;
@@ -264,10 +263,6 @@ void WindowManagerToolsWindowController::process_animation(
             if (next_size != window.size())
                 spec.size() = next_size;
 
-            // A window held at its minimum size never commits a buffer at the
-            // size the animation asked for, so there is nothing to catch up to.
-            size_clamped = next_size != rectangle->size;
-
             tools.modify_window(info, spec);
         }
 
@@ -290,8 +285,7 @@ void WindowManagerToolsWindowController::process_animation(
             if (window_container)
             {
                 window_container->set_animation_area(result.clip_area);
-                scaling_changed = window_container->set_scale_content_to_clip(
-                    result.scales_content && !size_clamped);
+                scaling_changed = window_container->set_scale_content_to_clip(result.scales_content);
             }
         }
         else if (rectangle)
