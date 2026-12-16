@@ -22,6 +22,7 @@ along with this program.  If not, see <http://www.gnu.org/licenses/>.
 #include "compositor_state.h"
 #include "config.h"
 #include "math_helpers.h"
+#include "resize_math.h"
 
 #include <algorithm>
 #include <glm/gtc/matrix_transform.hpp>
@@ -272,17 +273,16 @@ std::optional<DrawItemResolver::GroupResize> DrawItemResolver::resolve_group_res
     }
 
     // The window's content sits inside of its margins, which hold the border.
+    // A window that is held at its minimum size is not squashed below it, but
+    // cut off by the clip area instead.
     auto const window_size = surface.window_size();
     auto const content_size = surface.content_size();
-    float const margin_x = static_cast<float>(std::max(window_size.width.as_int() - content_size.width.as_int(), 0)) / 2.f;
-    float const margin_y = static_cast<float>(std::max(window_size.height.as_int() - content_size.height.as_int(), 0)) / 2.f;
-    auto const window_f = to_rect_f(window_rect.value());
-    mgl::RectF const dst {
-        window_f.x + margin_x,
-        window_f.y + margin_y,
-        std::max(window_f.width - 2.f * margin_x, 1.f),
-        std::max(window_f.height - 2.f * margin_y, 1.f)
-    };
+    auto const dst = resize::content_destination(
+        window_rect.value(),
+        geom::Size { surface.min_width(), surface.min_height() },
+        geom::Size {
+            window_size.width.as_int() - content_size.width.as_int(),
+            window_size.height.as_int() - content_size.height.as_int() });
 
     auto const src = content_within_stream(to_rect_f(main->screen_position()), displacement);
     if (src.width <= 0.f || src.height <= 0.f)
