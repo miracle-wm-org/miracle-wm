@@ -32,7 +32,7 @@ class CompositorState;
 class Config;
 class WindowController;
 class Animator;
-class DisplayConfig;
+class DisplayConfigStrategy;
 class PluginManager;
 class ShellApplicationManager;
 
@@ -45,7 +45,7 @@ public:
         std::shared_ptr<Config> const& options,
         std::shared_ptr<WindowController> const&,
         std::shared_ptr<Animator> const&,
-        std::shared_ptr<DisplayConfig> const& display_config,
+        std::shared_ptr<DisplayConfigStrategy> const& display_config,
         std::shared_ptr<PluginManager> const& plugin_manager);
     std::shared_ptr<AbstractOutput> create(
         std::string name,
@@ -58,7 +58,7 @@ private:
     std::shared_ptr<Config> config;
     std::shared_ptr<WindowController> window_controller;
     std::shared_ptr<Animator> animator;
-    std::shared_ptr<DisplayConfig> display_config;
+    std::shared_ptr<DisplayConfigStrategy> display_config;
     std::shared_ptr<PluginManager> plugin_manager;
 };
 

@@ -22,6 +22,7 @@ along with this program.  If not, see <http://www.gnu.org/licenses/>.
 #include "display_config.h"
 
 #include <algorithm>
+#include <cmath>
 #include <memory>
 #include <mir/graphics/display_configuration.h>
 #include <mir/log.h>
@@ -146,16 +147,20 @@ private:
 class WlrOutputManagerV1 : public mir::wayland::OutputManagerV1
 {
 public:
-    explicit WlrOutputManagerV1(wl_resource* resource,
-        std::shared_ptr<DisplayConfig> const& config,
+    WlrOutputManagerV1(wl_resource* resource,
+        std::shared_ptr<DisplayConfigStrategy> const& config,
+        miral::OutputConfiguration const& output_configuration,
         OutputConfigDetailList const& outputs);
     ~WlrOutputManagerV1() override;
     WlrOutputHeadV1* head(wl_resource* resource);
     void advise_output_create(OutputConfigDetails const& output);
     void advise_output_update(OutputConfigDetails const& updated);
     void advise_output_delete(OutputConfigDetails const& output);
+    /// The serial of the most recent "done" event that we sent to the client.
+    [[nodiscard]] uint32_t last_serial() const;
 
-    std::shared_ptr<DisplayConfig> const config;
+    std::shared_ptr<DisplayConfigStrategy> const config;
+    miral::OutputConfiguration output_configuration;
 
 private:
     WlrOutputHeadV1* create_output_internal(OutputConfigDetails const& output);
@@ -196,7 +201,7 @@ public:
 class WlrOutputConfigurationV1 : public mir::wayland::OutputConfigurationV1
 {
 public:
-    WlrOutputConfigurationV1(wl_resource* resource, WlrOutputManagerV1* manager);
+    WlrOutputConfigurationV1(wl_resource* resource, WlrOutputManagerV1* manager, uint32_t serial);
 
 private:
     void enable_head(struct wl_resource* id, struct wl_resource* head) override;
@@ -206,18 +211,26 @@ private:
     void destroy() override;
 
     mir::wayland::Weak<WlrOutputManagerV1> manager;
+    /// The serial that the client based this configuration on.
+    uint32_t const serial;
     std::vector<mir::wayland::Weak<WlrOutputConfigurationHeadV1>> heads;
     /// Names of the heads that the client explicitly asked us to disable.
     std::vector<std::string> disabled_heads;
 
 private:
     void discard_changes();
-    std::vector<DisplayConfig::OutputConfig> create_configs() const;
+    /// Returns true if the output configuration has changed since the client created this
+    /// configuration, in which case the configuration must be cancelled.
+    bool is_stale() const;
+    /// Returns true if we are able to apply this configuration.
+    bool validate() const;
+    std::vector<OutputConfig> create_configs() const;
 };
 
-WlrOutputConfigurationV1::WlrOutputConfigurationV1(wl_resource* resource, WlrOutputManagerV1* manager) :
+WlrOutputConfigurationV1::WlrOutputConfigurationV1(wl_resource* resource, WlrOutputManagerV1* manager, uint32_t serial) :
     mir::wayland::OutputConfigurationV1(resource, Version<4>()),
-    manager { manager }
+    manager { manager },
+    serial { serial }
 {
 }
 
@@ -262,30 +275,117 @@ void WlrOutputConfigurationV1::disable_head(struct wl_resource* head)
 
 void WlrOutputConfigurationV1::apply()
 {
-    if (!manager)
+    if (is_stale())
     {
         send_cancelled_event();
         return;
     }
 
-    /// Finally, we update all of the configs, write the config, and reload.
+    if (!validate())
+    {
+        send_failed_event();
+        return;
+    }
+
     auto& mgr = manager.value();
-    for (auto const& output : create_configs())
-        mgr.config->update(output);
-    mgr.config->write();
-    mgr.config->reload();
-    send_succeeded_event();
+    if (apply_display_config_changes(mgr.output_configuration, mgr.config, create_configs()))
+        send_succeeded_event();
+    else
+        send_failed_event();
 }
 
-std::vector<DisplayConfig::OutputConfig> WlrOutputConfigurationV1::create_configs() const
+bool WlrOutputConfigurationV1::is_stale() const
+{
+    return !manager || manager.value().last_serial() != serial;
+}
+
+bool WlrOutputConfigurationV1::validate() const
+{
+    // Turning every head off would leave the user with nothing to interact with.
+    bool has_enabled_head = false;
+    for (auto const& wlr_head_config : heads)
+    {
+        if (!wlr_head_config)
+            continue;
+
+        auto const& head_config = wlr_head_config.value();
+        if (!head_config.head)
+        {
+            mir::log_warning("Output configuration references a head that no longer exists");
+            return false;
+        }
+
+        auto const& head = head_config.head.value();
+        has_enabled_head = true;
+
+        if (head_config.mode)
+        {
+            auto const matches = std::ranges::any_of(head.modes, [&](mw::Weak<WlrOutputModeV1> const& mode)
+            {
+                return mode && mode.value().resource == *head_config.mode;
+            });
+            if (!matches)
+            {
+                mir::log_warning("Output configuration for '%s' requests an unknown mode", head.name().c_str());
+                return false;
+            }
+        }
+
+        // Mir cannot program arbitrary modes, so a custom mode must match one that the
+        // output already supports. A refresh rate of zero means "any".
+        if (head_config.custom_mode)
+        {
+            auto const& custom = *head_config.custom_mode;
+            auto const matches = std::ranges::any_of(head.config.modes, [&](mg::DisplayConfigurationMode const& mode)
+            {
+                return mode.size == custom.size
+                    && (custom.refresh <= 0.0 || std::abs(mode.vrefresh_hz - custom.refresh) < 1.0);
+            });
+            if (!matches)
+            {
+                mir::log_warning("Output configuration for '%s' requests an unsupported custom mode: %dx%d@%.3f",
+                    head.name().c_str(),
+                    custom.size.width.as_int(),
+                    custom.size.height.as_int(),
+                    custom.refresh);
+                return false;
+            }
+        }
+
+        if (head_config.scale && *head_config.scale <= 0.0)
+        {
+            mir::log_warning("Output configuration for '%s' requests an invalid scale: %f",
+                head.name().c_str(), *head_config.scale);
+            return false;
+        }
+
+        // Only the non-flipped transforms (WL_OUTPUT_TRANSFORM_NORMAL through _270) are supported.
+        if (head_config.transform && (*head_config.transform < 0 || *head_config.transform > 3))
+        {
+            mir::log_warning("Output configuration for '%s' requests an unsupported transform: %d",
+                head.name().c_str(), *head_config.transform);
+            return false;
+        }
+    }
+
+    if (!has_enabled_head)
+    {
+        mir::log_warning("Output configuration would disable every head");
+        return false;
+    }
+
+    return true;
+}
+
+std::vector<OutputConfig> WlrOutputConfigurationV1::create_configs() const
 {
     if (!manager)
         return {};
 
-    std::vector<DisplayConfig::OutputConfig> new_outputs;
+    std::vector<OutputConfig> new_outputs;
     auto const apply_to_config = [&](
                                      WlrOutputConfigurationHeadV1 const& head_config,
-                                     DisplayConfig::OutputConfig& card)
+                                     OutputConfig& card)
     {
         if (!head_config.head)
             return;
@@ -309,9 +409,6 @@ std::vector<DisplayConfig::OutputConfig> WlrOutputConfigurationV1::create_config
                 break;
             case 3:
                 card.orientation = mir_orientation_right;
-                break;
-            case 4:
-                card.orientation = mir_orientation_inverted;
                 break;
             default:
                 mir::log_warning("Flipped orientations are not supported");
@@ -338,13 +435,17 @@ std::vector<DisplayConfig::OutputConfig> WlrOutputConfigurationV1::create_config
         if (head_config.custom_mode)
         {
             card.size = head_config.custom_mode->size;
-            card.refresh = head_config.custom_mode->refresh;
+            // A refresh rate of zero means that any refresh rate will do.
+            if (head_config.custom_mode->refresh > 0.0)
+                card.refresh = head_config.custom_mode->refresh;
+            else
+                card.refresh.reset();
         }
     };
 
     /// First, we iterate over all of the heads that we have. We either update the existing head,
     /// or we add a new head if the head wasn't previously configured.
-    auto const existing_configs = manager.value().config->get_configs();
+    auto const existing_configs = manager.value().config->configs();
     for (auto const& wlr_output_config_head : heads)
     {
         if (!wlr_output_config_head || !wlr_output_config_head.value().head)
@@ -365,7 +466,7 @@ std::vector<DisplayConfig::OutputConfig> WlrOutputConfigurationV1::create_config
 
         if (is_new)
         {
-            DisplayConfig::OutputConfig new_output_config;
+            OutputConfig new_output_config;
             apply_to_config(head_config, new_output_config);
             new_outputs.push_back(new_output_config);
         }
@@ -376,12 +477,12 @@ std::vector<DisplayConfig::OutputConfig> WlrOutputConfigurationV1::create_config
     /// later restores the position, mode and scale that it had.
     for (auto const& name : disabled_heads)
     {
-        auto const it = std::ranges::find_if(existing_configs, [&](DisplayConfig::OutputConfig const& config)
+        auto const it = std::ranges::find_if(existing_configs, [&](OutputConfig const& config)
         {
             return config.name == name;
         });
 
-        DisplayConfig::OutputConfig new_output_config;
+        OutputConfig new_output_config;
         if (it != existing_configs.end())
             new_output_config = *it;
         else
@@ -396,9 +497,13 @@ std::vector<DisplayConfig::OutputConfig> WlrOutputConfigurationV1::create_config
 
 void WlrOutputConfigurationV1::test()
 {
-    if (!manager)
-        return;
-    manager.value().config->test(create_configs());
+    // Testing must not change anything, so all we do is check that we could apply it.
+    if (is_stale())
+        send_cancelled_event();
+    else if (validate())
+        send_succeeded_event();
+    else
+        send_failed_event();
 }
 
 void WlrOutputConfigurationV1::destroy()
@@ -424,10 +529,12 @@ void WlrOutputConfigurationV1::discard_changes()
 
 WlrOutputManagerV1::WlrOutputManagerV1(
     wl_resource* resource,
-    std::shared_ptr<DisplayConfig> const& config,
+    std::shared_ptr<DisplayConfigStrategy> const& config,
+    miral::OutputConfiguration const& output_configuration,
     OutputConfigDetailList const& outputs) :
     OutputManagerV1(resource, Version<4>()),
-    config(config)
+    config(config),
+    output_configuration(output_configuration)
 {
     // Advise the user on all of the existing heads. It is important we create
     // the heads first, send the "done" event, and then advise on the information
@@ -521,9 +628,14 @@ void WlrOutputManagerV1::advise_output_delete(OutputConfigDetails const& output)
     }
 }
 
+uint32_t WlrOutputManagerV1::last_serial() const
+{
+    return serial - 1;
+}
+
 void WlrOutputManagerV1::create_configuration(struct wl_resource* id, uint32_t serial)
 {
-    new WlrOutputConfigurationV1(id, this);
+    new WlrOutputConfigurationV1(id, this, serial);
 }
 
 void WlrOutputManagerV1::stop()
@@ -690,17 +802,19 @@ void WlrOutputHeadV1::release()
 
 WlrOutputManagementUnstableV1::WlrOutputManagementUnstableV1(
     miral::WaylandExtensions::Context const* context,
-    std::shared_ptr<DisplayConfig> const& config) :
+    std::shared_ptr<DisplayConfigStrategy> const& config,
+    miral::OutputConfiguration const& output_configuration) :
     mir::wayland::OutputManagerV1::Global(context->display(), Version<4>()),
     context { context },
-    config(config)
+    config(config),
+    output_configuration(output_configuration)
 {
 }
 
 void WlrOutputManagementUnstableV1::bind(wl_resource* new_zwlr_output_manager_v1)
 {
     active_managers.push_back(mir::wayland::Weak<WlrOutputManagerV1> {
-        new WlrOutputManagerV1(new_zwlr_output_manager_v1, config, outputs) });
+        new WlrOutputManagerV1(new_zwlr_output_manager_v1, config, output_configuration, outputs) });
 }
 
 // [display_configuration_changed] is called on whichever thread applied the display
