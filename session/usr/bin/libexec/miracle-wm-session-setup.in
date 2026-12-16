@@ -137,6 +137,26 @@ session_is_alive() {
     fi
 }
 
+# Restart the D-Bus session bus once the graphical session is gone.
+#
+# A service activation that systemd cancels while the session stops stays
+# pending in dbus-daemon for up to service_start_timeout. On a quick re-login
+# the bus is reused, and the service (e.g. a portal backend) never starts.
+restart_session_bus() {
+    # Not every setup runs the session bus as a user unit.
+    if ! systemctl --user -q is-active dbus.service; then
+        return
+    fi
+
+    # A new session may have claimed the user manager in the meantime.
+    if systemctl --user -q is-active graphical-session.target; then
+        echo "A graphical session is active; not restarting the session bus"
+        return
+    fi
+
+    systemctl --user restart dbus.service
+}
+
 # Stop the session target and unset the variables, but only if this
 # compositor still owns the session. Another compositor may have taken it
 # over in the meantime (see the stale session handling below), in which case
@@ -151,6 +171,7 @@ session_cleanup() {
         # shellcheck disable=SC2086
         systemctl --user unset-environment $VARIABLES
     fi
+    restart_session_bus
 }
 
 if [ -n "$WATCH_SHUTDOWN" ]; then
