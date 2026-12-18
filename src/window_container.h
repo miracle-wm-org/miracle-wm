@@ -75,6 +75,8 @@ public:
     virtual bool is_floatable() const = 0;
     /// Returns true if this container may be moved by the user with the pointer.
     virtual bool is_movable() const = 0;
+    /// Returns true if this container may be resized by the user with the pointer.
+    virtual bool is_resizable() const { return resizable_; }
     virtual bool drag_start() = 0;
     virtual bool drag_stop() = 0;
     virtual void drag(int x, int y) = 0;

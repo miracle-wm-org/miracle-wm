@@ -715,7 +715,7 @@ bool Policy::handle_pointer_event(MirPointerEvent const* event)
     if (plugin_manager->handle_pointer_event(*event))
         return true;
 
-    if (resize_service->handle_pointer_event(x, y, action))
+    if (resize_service->handle_pointer_event(x, y, action, modifiers, buttons))
         return true;
 
     if (move_service->handle_pointer_event(*state, x, y, action, modifiers, buttons))

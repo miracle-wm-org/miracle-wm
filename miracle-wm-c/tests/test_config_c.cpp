@@ -683,6 +683,26 @@ TEST_F(CAPIWrapperTest, DragAndDropConfig)
         mir_input_event_modifier_meta | mir_input_event_modifier_shift);
 }
 
+TEST_F(CAPIWrapperTest, PointerResizeConfig)
+{
+    auto const defaults = miracle_config_get_pointer_resize(&wrapper->config);
+    EXPECT_TRUE(defaults.enabled);
+    EXPECT_EQ(defaults.modifiers, miracle_input_event_modifier_default);
+
+    miracle_pointer_resize_config_t pointer_resize_config = {
+        false,
+        mir_input_event_modifier_alt | mir_input_event_modifier_shift
+    };
+    miracle_config_set_pointer_resize(
+        &wrapper->config,
+        &pointer_resize_config);
+
+    auto const pointer_resize = miracle_config_get_pointer_resize(&wrapper->config);
+    EXPECT_FALSE(pointer_resize.enabled);
+    EXPECT_EQ(pointer_resize.modifiers,
+        mir_input_event_modifier_alt | mir_input_event_modifier_shift);
+}
+
 TEST_F(CAPIWrapperTest, MouseConfig)
 {
     miracle_mouse_config_t mouse_config = {

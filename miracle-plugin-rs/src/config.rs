@@ -423,6 +423,25 @@ impl Default for DragAndDropConfiguration {
     }
 }
 
+/// Resizing a container by holding modifier keys and dragging with the
+/// secondary mouse button. The corner nearest the pointer is dragged.
+#[derive(Debug, Clone, Serialize)]
+pub struct PointerResizeConfiguration {
+    pub enabled: bool,
+    /// The modifier keys required to initiate a pointer resize.
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub modifiers: Vec<Modifier>,
+}
+
+impl Default for PointerResizeConfiguration {
+    fn default() -> Self {
+        Self {
+            enabled: true,
+            modifiers: Vec::new(),
+        }
+    }
+}
+
 /// A single built-in animation (one phase of an easing sequence).
 #[derive(Debug, Clone, Default, Serialize)]
 pub struct BuiltInAnimationPart {
@@ -705,6 +724,10 @@ pub struct Configuration {
     /// Drag-and-drop behaviour.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub drag_and_drop: Option<DragAndDropConfiguration>,
+
+    /// Resizing containers by dragging with the secondary mouse button.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub pointer_resize: Option<PointerResizeConfiguration>,
 
     /// Mouse pointer settings.
     #[serde(skip_serializing_if = "Option::is_none")]

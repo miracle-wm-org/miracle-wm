@@ -93,6 +93,14 @@ struct MIRACLE_WM_CONFIG_API DragAndDropConfiguration
     uint modifiers = miracle_input_event_modifier_default | mir_input_event_modifier_shift;
 };
 
+/// Configures resizing a container by holding the modifiers and dragging with the
+/// secondary mouse button. The corner nearest the pointer is the one that is dragged.
+struct MIRACLE_WM_CONFIG_API PointerResizeConfiguration
+{
+    bool enabled = true;
+    uint modifiers = miracle_input_event_modifier_default;
+};
+
 struct MIRACLE_WM_CONFIG_API KeymapConfiguration
 {
     std::string language;
@@ -250,6 +258,7 @@ struct MIRACLE_WM_CONFIG_API ConfigData
     miracle::WithDefaultFlag<std::vector<WorkspaceConfig>> workspace_configs;
     miracle::WithDefaultFlag<uint> move_modifier = miracle_input_event_modifier_default;
     miracle::WithDefaultFlag<DragAndDropConfiguration> drag_and_drop;
+    miracle::WithDefaultFlag<PointerResizeConfiguration> pointer_resize;
     miracle::WithDefaultFlag<miral::InputConfiguration::Mouse> mouse_configuration;
     miracle::WithDefaultFlag<miral::InputConfiguration::Keyboard> keyboard_configuration;
     miracle::WithDefaultFlag<std::optional<KeymapConfiguration>> keymap;
@@ -299,6 +308,7 @@ struct MIRACLE_WM_CONFIG_API PluginConfigData
     miracle::WithDefaultFlag<std::vector<WorkspaceConfig>> workspace_configs;
     miracle::WithDefaultFlag<uint> move_modifier;
     miracle::WithDefaultFlag<DragAndDropConfiguration> drag_and_drop;
+    miracle::WithDefaultFlag<PointerResizeConfiguration> pointer_resize;
     miracle::WithDefaultFlag<miral::InputConfiguration::Mouse> mouse_configuration;
     miracle::WithDefaultFlag<miral::InputConfiguration::Keyboard> keyboard_configuration;
     miracle::WithDefaultFlag<std::optional<KeymapConfiguration>> keymap;
