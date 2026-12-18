@@ -529,10 +529,16 @@ TEST_F(PointerResizeTest, TiledContainer_DiagonalDrag_ResizesAgainstBothNeighbor
         { 500, 200 },
         { 400, 300 }
     }));
+    // Back-references are weak: returning `container` by value from the
+    // neighbors' actions would form a shared_ptr cycle and leak the mocks.
+    auto const container_lock = [weak = std::weak_ptr<Container>(container)]()
+    {
+        return weak.lock();
+    };
     ON_CALL(*container, neighbor_south()).WillByDefault(Return(south));
-    ON_CALL(*south, neighbor_north()).WillByDefault(Return(container));
+    ON_CALL(*south, neighbor_north()).WillByDefault(container_lock);
     ON_CALL(*container, neighbor_east()).WillByDefault(Return(east));
-    ON_CALL(*east, neighbor_west()).WillByDefault(Return(container));
+    ON_CALL(*east, neighbor_west()).WillByDefault(container_lock);
     ON_CALL(*output, intersect(_, _)).WillByDefault(Return(container));
 
     ASSERT_TRUE(press(450.f, 450.f));
