@@ -15,23 +15,69 @@ You should have received a copy of the GNU General Public License
 along with this program.  If not, see <http://www.gnu.org/licenses/>.
 **/
 
+#define MIR_LOG_COMPONENT "output_manager"
+
 #include "output_manager.h"
 #include "abstract_output.h"
+#include "abstract_workspace.h"
 #include "output_factory_interface.h"
 #include "workspace_manager.h"
+
+#include <algorithm>
+#include <mir/log.h>
+#include <mir/time/alarm.h>
 
 using namespace miracle;
 
 OutputManager::OutputManager(
-    std::unique_ptr<OutputFactoryInterface> output_factory) :
-    output_factory(std::move(output_factory))
+    std::unique_ptr<OutputFactoryInterface> output_factory,
+    std::unique_ptr<OutputReassignmentScheduler> scheduler) :
+    output_factory(std::move(output_factory)),
+    scheduler(std::move(scheduler))
 {
 }
+
+OutputManager::~OutputManager() = default;
 
 std::shared_ptr<AbstractOutput> OutputManager::create(
     std::string name, int id, mir::geometry::Rectangle area, WorkspaceManager& workspace_manager)
 {
-    if (outputs_.size() == 1 && outputs_[0]->is_defunct())
+    // When every output has been disconnected, the last one stays behind as a
+    // defunct placeholder that holds on to all of the workspaces.
+    bool const has_placeholder = outputs_.size() == 1 && outputs_[0]->is_defunct();
+
+    // Hands the placeholder's workspaces over to the grace period so that the
+    // placeholder can still take them back if it is the next to reconnect.
+    auto const release_placeholder = [&]
+    {
+        auto const placeholder = outputs_[0];
+        outputs_.clear();
+        defer_reassignment(placeholder, workspace_manager);
+    };
+
+    auto const reconnected = std::find_if(disconnected_.begin(), disconnected_.end(), [&](DisconnectedOutput const& disconnected)
+    {
+        return disconnected.output->name() == name;
+    });
+
+    if (reconnected != disconnected_.end())
+    {
+        // The output came back before its grace period elapsed (e.g. when waking
+        // from sleep), so it takes back the workspaces that it was holding.
+        mir::log_info("Output %s reconnected within its grace period, restoring its workspaces", name.c_str());
+        auto const output = reconnected->output;
+        disconnected_.erase(reconnected);
+        if (has_placeholder)
+            release_placeholder();
+
+        output->unset_defunct();
+        output->set_info(id, name);
+        output->update_area(area);
+        if (auto const active = output->active())
+            active->set_containers_shown(true);
+        outputs_.push_back(output);
+    }
+    else if (has_placeholder && (outputs_[0]->name() == name || grace_period() <= std::chrono::milliseconds::zero()))
     {
         outputs_[0]->unset_defunct();
         outputs_[0]->set_info(id, name);
@@ -39,6 +85,9 @@ std::shared_ptr<AbstractOutput> OutputManager::create(
     }
     else
     {
+        if (has_placeholder)
+            release_placeholder();
+
         auto const created = output_factory->create(name, id, area);
         outputs_.push_back(created);
         if (created)
@@ -48,6 +97,7 @@ std::shared_ptr<AbstractOutput> OutputManager::create(
     if (focused_.expired())
         focus_internal(outputs_.back()->id());
 
+    reschedule_elapsed();
     return outputs_.back();
 }
 
@@ -65,48 +115,163 @@ void OutputManager::update(int id, mir::geometry::Rectangle area)
 
 bool OutputManager::remove(int id, WorkspaceManager& workspace_manager)
 {
-    for (auto it = outputs_.begin(); it != outputs_.end(); ++it)
+    auto const it = std::find_if(outputs_.begin(), outputs_.end(), [id](std::shared_ptr<AbstractOutput> const& output)
     {
-        auto const& output = *it;
-        if (output->id() != id)
-            continue;
+        return output->id() == id;
+    });
+    if (it == outputs_.end())
+        return false;
 
-        if (output == focused_.lock())
-            unfocus_internal(id);
+    auto const output = *it;
+    bool const was_focused = output == focused_.lock();
+    if (was_focused)
+        unfocus_internal(id);
 
-        if (outputs_.size() == 1)
-        {
-            outputs_[0]->set_defunct();
-            return true;
-        }
-
-        // Find the workspace ids. The active workspace goes last so that the
-        // output doesn't reselect a replacement for it on every intermediate move.
-        std::vector<uint32_t> workspaces;
-        auto const active = output->active();
-        for (auto const& workspace : output->get_workspaces())
-        {
-            if (workspace != active)
-                workspaces.push_back(workspace->id());
-        }
-        if (active)
-            workspaces.push_back(active->id());
-
-        // Find the next available output
-        auto next_it = it + 1;
-        if (next_it == outputs_.end())
-            next_it = outputs_.begin();
-
-        // Move workspaces to the next available output
-        for (auto const workspace_id : workspaces)
-            workspace_manager.move_workspace_to_output(workspace_id, next_it->get());
-
-        focus(next_it->get()->id());
-        outputs_.erase(it);
+    if (outputs_.size() == 1)
+    {
+        output->set_defunct();
         return true;
     }
 
-    return false;
+    // Find the next available output
+    auto const next = it + 1 == outputs_.end() ? outputs_.front() : *(it + 1);
+
+    if (grace_period() <= std::chrono::milliseconds::zero())
+    {
+        move_workspaces(*output, *next, workspace_manager);
+        focus(next->id());
+        std::erase(outputs_, output);
+        return true;
+    }
+
+    outputs_.erase(it);
+    defer_reassignment(output, workspace_manager);
+
+    if (was_focused)
+    {
+        // Focus must not linger on a window that is no longer on screen.
+        focus_internal(next->id());
+        if (auto const active = next->active())
+            active->select_window();
+    }
+
+    return true;
+}
+
+std::vector<std::shared_ptr<AbstractOutput>> OutputManager::outputs_including_disconnected() const
+{
+    auto result = outputs_;
+    for (auto const& disconnected : disconnected_)
+        result.push_back(disconnected.output);
+    return result;
+}
+
+std::chrono::milliseconds OutputManager::grace_period() const
+{
+    if (!scheduler)
+        return std::chrono::milliseconds::zero();
+
+    return scheduler->grace_period();
+}
+
+void OutputManager::defer_reassignment(std::shared_ptr<AbstractOutput> const& output, WorkspaceManager& workspace_manager)
+{
+    auto const grace = grace_period();
+    mir::log_info("Output %s disconnected, its workspaces will be reassigned in %lldms unless it reconnects",
+        output->name().c_str(), static_cast<long long>(grace.count()));
+
+    output->set_defunct();
+
+    // The windows are not on any screen anymore, so take them out of the scene
+    // until either the output reconnects or they move to another output.
+    if (auto const active = output->active())
+        active->set_containers_shown(false);
+
+    auto const token = next_disconnected_token++;
+    auto alarm = scheduler->create_alarm([this, token, weak_lifetime = std::weak_ptr<int>(lifetime)]
+    {
+        if (weak_lifetime.lock())
+            on_grace_period_elapsed(token);
+    });
+    alarm->reschedule_in(grace);
+    disconnected_.push_back({ output, &workspace_manager, std::move(alarm), token });
+}
+
+void OutputManager::on_grace_period_elapsed(uint64_t token)
+{
+    auto const it = std::find_if(disconnected_.begin(), disconnected_.end(), [token](DisconnectedOutput const& disconnected)
+    {
+        return disconnected.token == token;
+    });
+    if (it == disconnected_.end())
+        return;
+
+    auto target = focused();
+    if (!target || target->is_defunct())
+    {
+        target = nullptr;
+        for (auto const& output : outputs_)
+        {
+            if (!output->is_defunct())
+            {
+                target = output;
+                break;
+            }
+        }
+    }
+
+    // With nowhere to put them, the workspaces keep waiting. The grace period
+    // starts over once an output is connected.
+    if (!target)
+        return;
+
+    auto const output = it->output;
+    auto& workspace_manager = *it->workspace_manager;
+    mir::log_info("Grace period for output %s elapsed, moving its workspaces to output %s",
+        output->name().c_str(), target->name().c_str());
+
+    // The output must remain discoverable while its workspaces are moved, so it is
+    // only forgotten afterwards.
+    move_workspaces(*output, *target, workspace_manager);
+    std::erase_if(disconnected_, [token](DisconnectedOutput const& disconnected)
+    {
+        return disconnected.token == token;
+    });
+}
+
+void OutputManager::reschedule_elapsed()
+{
+    for (auto const& disconnected : disconnected_)
+    {
+        if (disconnected.alarm->state() != mir::time::Alarm::pending)
+            disconnected.alarm->reschedule_in(grace_period());
+    }
+}
+
+void OutputManager::move_workspaces(AbstractOutput& from, AbstractOutput& to, WorkspaceManager& workspace_manager)
+{
+    // Find the workspace ids. The active workspace goes last so that the
+    // output doesn't reselect a replacement for it on every intermediate move.
+    std::vector<uint32_t> workspaces;
+    auto const active = from.active();
+    for (auto const& workspace : from.get_workspaces())
+    {
+        if (workspace != active)
+            workspaces.push_back(workspace->id());
+    }
+    if (active)
+        workspaces.push_back(active->id());
+
+    for (auto const workspace_id : workspaces)
+        workspace_manager.move_workspace_to_output(workspace_id, &to);
+
+    // Moving the active workspace away gives [from] a new, empty workspace to
+    // show instead. Nothing will ever show it, so delete it.
+    std::vector<uint32_t> leftovers;
+    for (auto const& workspace : from.get_workspaces())
+        leftovers.push_back(workspace->id());
+    for (auto const workspace_id : leftovers)
+        workspace_manager.delete_workspace(workspace_id);
 }
 
 std::vector<std::shared_ptr<AbstractOutput>> const& OutputManager::outputs() const

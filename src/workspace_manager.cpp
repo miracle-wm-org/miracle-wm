@@ -257,6 +257,23 @@ bool WorkspaceManager::request_focus(uint32_t id, bool animate, bool focus_outpu
         return false;
     }
 
+    // The workspace belongs to an output that was disconnected and is waiting
+    // to be reconnected. Since it cannot be shown there, bring it over to the
+    // focused output instead, which focuses it once it arrives.
+    if (auto const owner = existing->get_output(); focus_output && owner && owner->is_defunct())
+    {
+        if (auto const focused = output_manager->focused(); focused && !focused->is_defunct())
+        {
+            focused->move_workspace_to(*this, existing);
+
+            // Moving the workspace away makes the disconnected output show another
+            // one in its place, which must stay out of the scene as well.
+            if (auto const replacement = owner->active())
+                replacement->set_containers_shown(false);
+            return true;
+        }
+    }
+
     auto const active_screen = output_manager->focused();
     if (active_screen)
     {
@@ -300,7 +317,7 @@ bool WorkspaceManager::request_focus(uint32_t id, bool animate, bool focus_outpu
 
 AbstractWorkspace* WorkspaceManager::workspace(int num) const
 {
-    for (auto const& output : output_manager->outputs())
+    for (auto const& output : output_manager->outputs_including_disconnected())
     {
         for (auto const& workspace : output->get_workspaces())
         {
@@ -314,7 +331,7 @@ AbstractWorkspace* WorkspaceManager::workspace(int num) const
 
 AbstractWorkspace* WorkspaceManager::workspace(uint32_t id) const
 {
-    for (auto const& output : output_manager->outputs())
+    for (auto const& output : output_manager->outputs_including_disconnected())
     {
         for (auto const& workspace : output->get_workspaces())
         {
@@ -328,7 +345,7 @@ AbstractWorkspace* WorkspaceManager::workspace(uint32_t id) const
 
 AbstractWorkspace* WorkspaceManager::workspace(std::string const& name) const
 {
-    for (auto const& output : output_manager->outputs())
+    for (auto const& output : output_manager->outputs_including_disconnected())
     {
         for (auto const& workspace : output->get_workspaces())
         {
@@ -343,7 +360,7 @@ AbstractWorkspace* WorkspaceManager::workspace(std::string const& name) const
 std::vector<std::shared_ptr<AbstractWorkspace>> WorkspaceManager::workspaces() const
 {
     std::vector<std::shared_ptr<AbstractWorkspace>> result;
-    for (auto const& output : output_manager->outputs())
+    for (auto const& output : output_manager->outputs_including_disconnected())
     {
         for (auto const& w : output->get_workspaces())
         {

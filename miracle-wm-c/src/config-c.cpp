@@ -1372,4 +1372,16 @@ extern "C"
         auto data = static_cast<miracle::ConfigData*>(config->_internal);
         data->background_color = glm::vec3(color.r, color.g, color.b);
     }
+
+    int miracle_config_get_output_disconnect_grace_period_milliseconds(const miracle_config_data_t* config)
+    {
+        auto data = static_cast<const miracle::ConfigData*>(config->_internal);
+        return data->output_disconnect_grace_period_milliseconds;
+    }
+
+    void miracle_config_set_output_disconnect_grace_period_milliseconds(miracle_config_data_t* config, int milliseconds)
+    {
+        auto data = static_cast<miracle::ConfigData*>(config->_internal);
+        data->output_disconnect_grace_period_milliseconds = milliseconds;
+    }
 } // extern "C"

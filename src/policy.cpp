@@ -54,6 +54,7 @@ along with this program.  If not, see <http://www.gnu.org/licenses/>.
 #include <map>
 #include <mir/geometry/rectangle.h>
 #include <mir/log.h>
+#include <mir/main_loop.h>
 #include <mir/scene/surface.h>
 #include <mir/server.h>
 #include <mir_toolkit/events/enums.h>
@@ -82,6 +83,44 @@ public:
 
 private:
     std::shared_ptr<mir::MainLoop> main_loop;
+};
+
+/// Times the grace period of disconnected outputs on Mir's main loop.
+class MainLoopOutputReassignmentScheduler : public OutputReassignmentScheduler
+{
+public:
+    MainLoopOutputReassignmentScheduler(
+        std::shared_ptr<mir::MainLoop> const& main_loop,
+        std::shared_ptr<WindowController> const& window_controller,
+        std::shared_ptr<Config> const& config) :
+        main_loop { main_loop },
+        window_controller { window_controller },
+        config { config }
+    {
+    }
+
+    [[nodiscard]] std::chrono::milliseconds grace_period() const override
+    {
+        return config->output_disconnect_grace_period();
+    }
+
+    std::unique_ptr<mir::time::Alarm> create_alarm(std::function<void()> const& callback) override
+    {
+        // The alarm fires on the main loop while holding locks of its own, so hop
+        // back onto the main loop before taking the window management lock.
+        return main_loop->create_alarm([main_loop = main_loop, window_controller = window_controller, callback, owner = this]
+        {
+            main_loop->enqueue(owner, [window_controller, callback]
+            {
+                window_controller->invoke_under_lock(callback);
+            });
+        });
+    }
+
+private:
+    std::shared_ptr<mir::MainLoop> main_loop;
+    std::shared_ptr<WindowController> window_controller;
+    std::shared_ptr<Config> config;
 };
 
 /// A container may only take focus when it is on the workspace that its own
@@ -345,7 +384,8 @@ Policy::Policy(
             window_controller,
             animator,
             display_config,
-            plugin_manager))),
+            plugin_manager),
+        std::make_unique<MainLoopOutputReassignmentScheduler>(server.the_main_loop(), window_controller, config))),
     workspace_manager(std::make_shared<WorkspaceManager>(workspace_observer_registrar, config, output_manager)),
     self(std::make_shared<Self>(*this, server.the_main_loop())),
     scratchpad_(std::make_shared<Scratchpad>(window_controller, output_manager)),
@@ -1179,10 +1219,12 @@ void Policy::handle_raise_window(miral::WindowInfo& window_info)
 
     // A window that is not on screen must not steal focus. Flag it as urgent
     // instead so that the bar (and the tree) can advertise that it wants attention.
-    // See handle_modify_window for the definition of "hidden".
+    // See handle_modify_window for the definition of "hidden". A window whose
+    // output was disconnected is not on screen either, even though it may be on
+    // that output's active workspace.
     auto const workspace = container->get_workspace();
     bool const hidden = workspace
-        ? !can_be_focused(workspace)
+        ? !can_be_focused(workspace) || (workspace->get_output() && workspace->get_output()->is_defunct())
         : scratchpad_->contains(container) && !scratchpad_->is_showing(container);
     if (hidden)
     {
