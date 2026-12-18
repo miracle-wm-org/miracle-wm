@@ -128,6 +128,11 @@ namespace test
             return {};
         }
 
+        [[nodiscard]] PointerResizeConfiguration pointer_resize() const override
+        {
+            return {};
+        }
+
         [[nodiscard]] uint move_modifier() const override
         {
             return 0;

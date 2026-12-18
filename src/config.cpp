@@ -837,6 +837,12 @@ DragAndDropConfiguration FilesystemConfiguration::drag_and_drop() const
     return options.drag_and_drop;
 }
 
+PointerResizeConfiguration FilesystemConfiguration::pointer_resize() const
+{
+    std::lock_guard lock(mutex);
+    return options.pointer_resize;
+}
+
 uint FilesystemConfiguration::move_modifier() const
 {
     std::lock_guard lock(mutex);

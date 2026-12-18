@@ -95,6 +95,7 @@ public:
     [[nodiscard]] virtual WorkspaceConfig get_workspace_config(std::optional<int> const& num, std::optional<std::string> const& name) const = 0;
     [[nodiscard]] virtual LayoutScheme get_default_layout_scheme() const = 0;
     [[nodiscard]] virtual DragAndDropConfiguration drag_and_drop() const = 0;
+    [[nodiscard]] virtual PointerResizeConfiguration pointer_resize() const = 0;
     [[nodiscard]] virtual uint move_modifier() const = 0;
     [[nodiscard]] virtual uint get_primary_modifier() const = 0;
     [[nodiscard]] virtual uint get_primary_button() const = 0;
@@ -156,6 +157,7 @@ public:
     [[nodiscard]] WorkspaceConfig get_workspace_config(std::optional<int> const& num, std::optional<std::string> const& name) const override;
     [[nodiscard]] LayoutScheme get_default_layout_scheme() const override;
     [[nodiscard]] DragAndDropConfiguration drag_and_drop() const override;
+    [[nodiscard]] PointerResizeConfiguration pointer_resize() const override;
     [[nodiscard]] uint move_modifier() const override;
     [[nodiscard]] uint get_primary_modifier() const override;
     [[nodiscard]] uint get_primary_button() const override;

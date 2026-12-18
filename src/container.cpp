@@ -243,16 +243,13 @@ void Container::execute_resize(Container* container, MirResizeEdge edge, float x
         neighbor->commit_changes();
     };
 
-    switch (edge)
+    // A diagonal edge is a vertical edge and a horizontal edge resized together.
+    // Each is resolved on its own, since they have different neighbors: if one of
+    // them cannot be resized (e.g. it lacks a neighbor), the other still is.
+    for (auto const cardinal : { mir_resize_edge_north, mir_resize_edge_south, mir_resize_edge_east, mir_resize_edge_west })
     {
-    case mir_resize_edge_north:
-    case mir_resize_edge_south:
-    case mir_resize_edge_east:
-    case mir_resize_edge_west:
-        execute_cardinal(edge);
-        break;
-    default:
-        break;
+        if (edge & cardinal)
+            execute_cardinal(cardinal);
     }
 }
 

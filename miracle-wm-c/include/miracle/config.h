@@ -1002,6 +1002,31 @@ extern "C"
         miracle_config_data_t* config,
         miracle_drag_and_drop_config_t* drag_and_drop_config);
 
+    // The pointer resize configuration.
+    typedef struct
+    {
+        /// Whether or not resizing a container by dragging with the secondary
+        /// mouse button is enabled.
+        bool enabled;
+
+        /// The modifiers that must be held for the resize to begin.
+        uint modifiers;
+    } miracle_pointer_resize_config_t;
+
+    /// Retrieve the pointer resize config.
+    ///
+    /// \param config the config
+    /// \returns the pointer resize config
+    miracle_pointer_resize_config_t miracle_config_get_pointer_resize(const miracle_config_data_t* config);
+
+    /// Modify the pointer resize config.
+    ///
+    /// \param config the config
+    /// \param pointer_resize_config the modified pointer resize config
+    void miracle_config_set_pointer_resize(
+        miracle_config_data_t* config,
+        miracle_pointer_resize_config_t* pointer_resize_config);
+
     // The mouse configuration.
     typedef struct
     {

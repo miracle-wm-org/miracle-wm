@@ -1089,6 +1089,22 @@ void read_drag_and_drop(YAML::Node const& node, ParsingContext& context)
     context.result.config.drag_and_drop = drag_and_drop;
 }
 
+void read_pointer_resize(YAML::Node const& node, ParsingContext& context)
+{
+    miracle::PointerResizeConfiguration pointer_resize;
+    try_parse_value(node, "enabled", pointer_resize.enabled, context, true);
+    uint modifiers = 0;
+    if (node["modifiers"])
+    {
+        if (!try_parse_modifiers(node["modifiers"], modifiers, context))
+            return;
+
+        pointer_resize.modifiers = modifiers;
+    }
+
+    context.result.config.pointer_resize = pointer_resize;
+}
+
 void read_mouse(YAML::Node const& node, ParsingContext& context)
 {
     miral::InputConfiguration::Mouse mouse_configuration;
@@ -1399,6 +1415,8 @@ miracle::ConfigLoadResult miracle::load_config(std::string const& path)
             read_move_modifier(config["move_modifier"], context);
         if (config["drag_and_drop"])
             read_drag_and_drop(config["drag_and_drop"], context);
+        if (config["pointer_resize"])
+            read_pointer_resize(config["pointer_resize"], context);
         if (config["mouse"])
             read_mouse(config["mouse"], context);
         if (config["touchpad"])
@@ -1500,6 +1518,8 @@ miracle::PluginConfigLoadResult miracle::load_plugin_config_from_string(std::str
             read_move_modifier(config["move_modifier"], context);
         if (config["drag_and_drop"])
             read_drag_and_drop(config["drag_and_drop"], context);
+        if (config["pointer_resize"])
+            read_pointer_resize(config["pointer_resize"], context);
         if (config["mouse"])
             read_mouse(config["mouse"], context);
         if (config["touchpad"])
@@ -1575,6 +1595,7 @@ miracle::PluginConfigLoadResult miracle::load_plugin_config_from_string(std::str
     plugin_config.workspace_configs = src.workspace_configs;
     plugin_config.move_modifier = src.move_modifier;
     plugin_config.drag_and_drop = src.drag_and_drop;
+    plugin_config.pointer_resize = src.pointer_resize;
     plugin_config.mouse_configuration = src.mouse_configuration;
     plugin_config.keyboard_configuration = src.keyboard_configuration;
     plugin_config.keymap = src.keymap;
@@ -1866,6 +1887,26 @@ miracle::ConfigSaveResult miracle::save_config(std::string const& path, ConfigDa
             for (auto const& [name, value] : mir_input_event_modifier_opts)
             {
                 if (config.drag_and_drop->modifiers & value)
+                    out << name;
+            }
+            out << YAML::EndSeq;
+        }
+        out << YAML::EndMap;
+    }
+
+    // Save pointer resize
+    if (!config.pointer_resize.is_default_value)
+    {
+        out << YAML::Key << "pointer_resize" << YAML::Value << YAML::BeginMap;
+        if (!config.pointer_resize->enabled)
+            out << YAML::Key << "enabled" << YAML::Value << config.pointer_resize->enabled;
+
+        if (config.pointer_resize->modifiers != miracle_input_event_modifier_default)
+        {
+            out << YAML::Key << "modifiers" << YAML::Value << YAML::BeginSeq;
+            for (auto const& [name, value] : mir_input_event_modifier_opts)
+            {
+                if (config.pointer_resize->modifiers & value)
                     out << name;
             }
             out << YAML::EndSeq;
@@ -2194,6 +2235,7 @@ static miracle::ConfigData merge_config_fields(miracle::ConfigData& base, Other&
     result.workspace_configs = concat_vectors(*other.workspace_configs, *base.workspace_configs);
     result.move_modifier = other.move_modifier.is_set() ? other.move_modifier : base.move_modifier;
     result.drag_and_drop = other.drag_and_drop.is_set() ? other.drag_and_drop : base.drag_and_drop;
+    result.pointer_resize = other.pointer_resize.is_set() ? other.pointer_resize : base.pointer_resize;
     result.mouse_configuration->merge(*other.mouse_configuration);
     result.mouse_configuration->merge(*base.mouse_configuration);
     result.keyboard_configuration->merge(*other.keyboard_configuration);

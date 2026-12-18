@@ -17,8 +17,14 @@ along with this program.  If not, see <http://www.gnu.org/licenses/>.
 
 #include "compositor_state.h"
 #include "mock_command_controller.h"
+#include "mock_configuration.h"
 #include "mock_container.h"
+#include "mock_output.h"
+#include "mock_output_factory.h"
+#include "output_manager.h"
 #include "resize_service.h"
+#include "workspace_manager.h"
+#include "workspace_observer.h"
 #include <gmock/gmock.h>
 #include <gtest/gtest.h>
 
@@ -85,7 +91,7 @@ protected:
 
 TEST_F(ResizeServiceTest, NotResizing_HandlePointerEvent_ReturnsFalse)
 {
-    EXPECT_FALSE(service.handle_pointer_event(100.f, 100.f, mir_pointer_action_motion));
+    EXPECT_FALSE(service.handle_pointer_event(100.f, 100.f, mir_pointer_action_motion, 0, 0));
 }
 
 // ---- handle_request_resize activation ----
@@ -97,7 +103,7 @@ TEST_F(ResizeServiceTest, HandleRequestResize_ButtonDown_StartsResizing)
 
     service.handle_request_resize(container, mir_pointer_action_button_down, mir_resize_edge_east, 200.f, 300.f);
 
-    EXPECT_TRUE(service.handle_pointer_event(210.f, 300.f, mir_pointer_action_motion));
+    EXPECT_TRUE(service.handle_pointer_event(210.f, 300.f, mir_pointer_action_motion, 0, 0));
 }
 
 TEST_F(ResizeServiceTest, HandleRequestResize_ButtonUp_DoesNotStartResizing)
@@ -107,7 +113,7 @@ TEST_F(ResizeServiceTest, HandleRequestResize_ButtonUp_DoesNotStartResizing)
 
     service.handle_request_resize(container, mir_pointer_action_button_up, mir_resize_edge_east, 200.f, 300.f);
 
-    EXPECT_FALSE(service.handle_pointer_event(210.f, 300.f, mir_pointer_action_motion));
+    EXPECT_FALSE(service.handle_pointer_event(210.f, 300.f, mir_pointer_action_motion, 0, 0));
 }
 
 TEST_F(ResizeServiceTest, HandleRequestResize_SecondButtonDown_WhenAlreadyResizing_Ignored)
@@ -129,9 +135,9 @@ TEST_F(ResizeServiceTest, HandlePointerEvent_ButtonUp_StopsResizingAndResetsMode
     start_resize(container, mir_resize_edge_east);
 
     EXPECT_CALL(*command_controller, set_mode(WindowManagerMode::normal)).Times(1);
-    EXPECT_FALSE(service.handle_pointer_event(200.f, 300.f, mir_pointer_action_button_up));
+    EXPECT_FALSE(service.handle_pointer_event(200.f, 300.f, mir_pointer_action_button_up, 0, 0));
 
-    EXPECT_FALSE(service.handle_pointer_event(210.f, 300.f, mir_pointer_action_motion));
+    EXPECT_FALSE(service.handle_pointer_event(210.f, 300.f, mir_pointer_action_motion, 0, 0));
 }
 
 TEST_F(ResizeServiceTest, HandlePointerEvent_NonMotion_ReturnsFalse)
@@ -140,7 +146,7 @@ TEST_F(ResizeServiceTest, HandlePointerEvent_NonMotion_ReturnsFalse)
     start_resize(container, mir_resize_edge_east);
 
     EXPECT_CALL(*container, set_logical_area(_, _)).Times(0);
-    EXPECT_FALSE(service.handle_pointer_event(200.f, 300.f, mir_pointer_action_button_down));
+    EXPECT_FALSE(service.handle_pointer_event(200.f, 300.f, mir_pointer_action_button_down, 0, 0));
 }
 
 TEST_F(ResizeServiceTest, HandlePointerEvent_MotionZeroDelta_ReturnsTrueNoResize)
@@ -149,7 +155,7 @@ TEST_F(ResizeServiceTest, HandlePointerEvent_MotionZeroDelta_ReturnsTrueNoResize
     start_resize(container, mir_resize_edge_east, 200.f, 300.f);
 
     EXPECT_CALL(*container, set_logical_area(_, _)).Times(0);
-    EXPECT_TRUE(service.handle_pointer_event(200.f, 300.f, mir_pointer_action_motion));
+    EXPECT_TRUE(service.handle_pointer_event(200.f, 300.f, mir_pointer_action_motion, 0, 0));
 }
 
 // ---- Floating: cardinal edge motion ----
@@ -170,7 +176,7 @@ TEST_F(ResizeServiceTest, FloatingWindow_EastEdge_MotionRight_IncreasesWidth)
         .Times(1);
     EXPECT_CALL(*container, commit_changes()).Times(1);
 
-    EXPECT_TRUE(service.handle_pointer_event(210.f, 300.f, mir_pointer_action_motion));
+    EXPECT_TRUE(service.handle_pointer_event(210.f, 300.f, mir_pointer_action_motion, 0, 0));
 }
 
 TEST_F(ResizeServiceTest, FloatingWindow_WestEdge_MotionRight_DecreasesWidthMovesX)
@@ -188,7 +194,7 @@ TEST_F(ResizeServiceTest, FloatingWindow_WestEdge_MotionRight_DecreasesWidthMove
                                 false))
         .Times(1);
 
-    EXPECT_TRUE(service.handle_pointer_event(210.f, 300.f, mir_pointer_action_motion));
+    EXPECT_TRUE(service.handle_pointer_event(210.f, 300.f, mir_pointer_action_motion, 0, 0));
 }
 
 TEST_F(ResizeServiceTest, FloatingWindow_SouthEdge_MotionDown_IncreasesHeight)
@@ -206,7 +212,7 @@ TEST_F(ResizeServiceTest, FloatingWindow_SouthEdge_MotionDown_IncreasesHeight)
                                 false))
         .Times(1);
 
-    EXPECT_TRUE(service.handle_pointer_event(200.f, 315.f, mir_pointer_action_motion));
+    EXPECT_TRUE(service.handle_pointer_event(200.f, 315.f, mir_pointer_action_motion, 0, 0));
 }
 
 TEST_F(ResizeServiceTest, FloatingWindow_NorthEdge_MotionDown_DecreasesHeightMovesY)
@@ -224,7 +230,7 @@ TEST_F(ResizeServiceTest, FloatingWindow_NorthEdge_MotionDown_DecreasesHeightMov
                                 false))
         .Times(1);
 
-    EXPECT_TRUE(service.handle_pointer_event(200.f, 315.f, mir_pointer_action_motion));
+    EXPECT_TRUE(service.handle_pointer_event(200.f, 315.f, mir_pointer_action_motion, 0, 0));
 }
 
 // ---- Floating: minimum size clamping ----
@@ -247,7 +253,7 @@ TEST_F(ResizeServiceTest, FloatingWindow_EastEdge_MotionLeftBeyondMin_ClampsWidt
                                 false))
         .Times(1);
 
-    EXPECT_TRUE(service.handle_pointer_event(185.f, 300.f, mir_pointer_action_motion));
+    EXPECT_TRUE(service.handle_pointer_event(185.f, 300.f, mir_pointer_action_motion, 0, 0));
 }
 
 TEST_F(ResizeServiceTest, FloatingWindow_WestEdge_MotionRightBeyondMin_ClampsWidthAndResetsX)
@@ -268,7 +274,7 @@ TEST_F(ResizeServiceTest, FloatingWindow_WestEdge_MotionRightBeyondMin_ClampsWid
                                 false))
         .Times(1);
 
-    EXPECT_TRUE(service.handle_pointer_event(215.f, 300.f, mir_pointer_action_motion));
+    EXPECT_TRUE(service.handle_pointer_event(215.f, 300.f, mir_pointer_action_motion, 0, 0));
 }
 
 TEST_F(ResizeServiceTest, FloatingWindow_NorthEdge_MotionDownBeyondMin_ClampsHeightAndResetsY)
@@ -289,7 +295,7 @@ TEST_F(ResizeServiceTest, FloatingWindow_NorthEdge_MotionDownBeyondMin_ClampsHei
                                 false))
         .Times(1);
 
-    EXPECT_TRUE(service.handle_pointer_event(200.f, 315.f, mir_pointer_action_motion));
+    EXPECT_TRUE(service.handle_pointer_event(200.f, 315.f, mir_pointer_action_motion, 0, 0));
 }
 
 // ---- Floating: drift prevention (multi-step motion) ----
@@ -320,8 +326,8 @@ TEST_F(ResizeServiceTest, FloatingWindow_WestEdge_MultipleMotions_AccumulatesWit
                                 false))
         .Times(1);
 
-    service.handle_pointer_event(210.f, 300.f, mir_pointer_action_motion);
-    service.handle_pointer_event(220.f, 300.f, mir_pointer_action_motion);
+    service.handle_pointer_event(210.f, 300.f, mir_pointer_action_motion, 0, 0);
+    service.handle_pointer_event(220.f, 300.f, mir_pointer_action_motion, 0, 0);
 }
 
 // ---- Tiled window path ----
@@ -335,5 +341,369 @@ TEST_F(ResizeServiceTest, TiledWindow_MotionEvent_DoesNotCallSetLogicalAreaAndRe
 
     EXPECT_CALL(*container, set_logical_area(_, _)).Times(0);
 
-    EXPECT_TRUE(service.handle_pointer_event(210.f, 300.f, mir_pointer_action_motion));
+    EXPECT_TRUE(service.handle_pointer_event(210.f, 300.f, mir_pointer_action_motion, 0, 0));
+}
+
+// ---- Pointer resize: begun by holding the modifiers and the secondary button ----
+
+class PointerResizeTest : public ::testing::Test
+{
+public:
+    PointerResizeTest() :
+        output_manager(std::make_shared<OutputManager>(std::unique_ptr<test::MockOutputFactory>(output_factory))),
+        config(std::make_shared<NiceMock<test::MockConfig>>()),
+        workspace_manager(std::make_shared<WorkspaceManager>(workspace_registry, config, output_manager)),
+        command_controller(std::make_shared<NiceMock<test::MockCommandController>>()),
+        service(command_controller, config, state, output_manager)
+    {
+        ON_CALL(*config, pointer_resize())
+            .WillByDefault(Return(PointerResizeConfiguration {
+                .enabled = true,
+                .modifiers = mir_input_event_modifier_meta }));
+        ON_CALL(*config, get_primary_button())
+            .WillByDefault(Return(mir_pointer_button_primary));
+        ON_CALL(*command_controller, set_mode(_))
+            .WillByDefault(Invoke([this](WindowManagerMode mode)
+        {
+            state->mode(mode);
+        }));
+
+        ON_CALL(*output, get_workspaces())
+            .WillByDefault(Return(std::vector<std::shared_ptr<AbstractWorkspace>> {}));
+        EXPECT_CALL(*output_factory, create(_, _, _))
+            .WillOnce(Return(std::shared_ptr<AbstractOutput>(output)));
+        output_manager->create("Output1", 1, {
+                                                 { 0,    0    },
+                                                 { 1920, 1080 }
+        },
+            *workspace_manager);
+    }
+
+    /// Creates a container that is under the pointer wherever it is.
+    std::shared_ptr<NiceMock<test::MockContainer>> make_floating_under_pointer(
+        geom::Rectangle area = default_area)
+    {
+        auto container = std::make_shared<NiceMock<test::MockContainer>>();
+        ON_CALL(*container, anchored()).WillByDefault(Return(false));
+        ON_CALL(*container, get_logical_area()).WillByDefault(Return(area));
+        ON_CALL(*container, get_min_width()).WillByDefault(Return(50));
+        ON_CALL(*container, get_min_height()).WillByDefault(Return(50));
+        ON_CALL(*output, intersect(_, _)).WillByDefault(Return(container));
+        return container;
+    }
+
+    bool press(
+        float x,
+        float y,
+        unsigned int modifiers = mir_input_event_modifier_meta,
+        MirPointerButtons buttons = mir_pointer_button_secondary)
+    {
+        return service.handle_pointer_event(x, y, mir_pointer_action_button_down, modifiers, buttons);
+    }
+
+    bool move_to(float x, float y, MirPointerButtons buttons = mir_pointer_button_secondary)
+    {
+        return service.handle_pointer_event(x, y, mir_pointer_action_motion, mir_input_event_modifier_meta, buttons);
+    }
+
+    bool release(float x, float y, MirPointerButtons remaining_buttons = 0)
+    {
+        return service.handle_pointer_event(x, y, mir_pointer_action_button_up, mir_input_event_modifier_meta, remaining_buttons);
+    }
+
+    static auto area_is(int x, int y, int width, int height)
+    {
+        return Truly([=](geom::Rectangle const& r)
+        {
+            return r.top_left.x.as_int() == x
+                && r.top_left.y.as_int() == y
+                && r.size.width.as_int() == width
+                && r.size.height.as_int() == height;
+        });
+    }
+
+protected:
+    test::MockOutputFactory* output_factory = new test::MockOutputFactory();
+    NiceMock<test::MockOutput>* output = new NiceMock<test::MockOutput>();
+    std::shared_ptr<OutputManager> output_manager;
+    std::shared_ptr<NiceMock<test::MockConfig>> config;
+    std::shared_ptr<WorkspaceObserverRegistrar> workspace_registry = std::make_shared<WorkspaceObserverRegistrar>();
+    std::shared_ptr<WorkspaceManager> workspace_manager;
+    std::shared_ptr<CompositorState> state = std::make_shared<CompositorState>();
+    std::shared_ptr<NiceMock<test::MockCommandController>> command_controller;
+    ResizeService service;
+};
+
+TEST_F(PointerResizeTest, PressWithModifiersAndSecondaryButton_SelectsContainerAndStartsResizing)
+{
+    auto container = make_floating_under_pointer();
+
+    EXPECT_CALL(*command_controller, select_container(Eq(std::static_pointer_cast<Container>(container)))).Times(1);
+
+    EXPECT_TRUE(press(450.f, 450.f));
+    EXPECT_EQ(state->mode(), WindowManagerMode::resizing);
+}
+
+// default_area is { 100, 200 } with a size of { 400, 300 }, so its center is at { 300, 350 }.
+
+TEST_F(PointerResizeTest, PressInSouthEastQuadrant_DragsSouthEastCorner)
+{
+    auto container = make_floating_under_pointer();
+    ASSERT_TRUE(press(450.f, 450.f));
+
+    EXPECT_CALL(*container, set_logical_area(area_is(100, 200, 410, 320), false)).Times(1);
+    EXPECT_TRUE(move_to(460.f, 470.f));
+}
+
+TEST_F(PointerResizeTest, PressInSouthWestQuadrant_DragsSouthWestCorner)
+{
+    auto container = make_floating_under_pointer();
+    ASSERT_TRUE(press(150.f, 450.f));
+
+    EXPECT_CALL(*container, set_logical_area(area_is(90, 200, 410, 320), false)).Times(1);
+    EXPECT_TRUE(move_to(140.f, 470.f));
+}
+
+TEST_F(PointerResizeTest, PressInNorthEastQuadrant_DragsNorthEastCorner)
+{
+    auto container = make_floating_under_pointer();
+    ASSERT_TRUE(press(450.f, 250.f));
+
+    EXPECT_CALL(*container, set_logical_area(area_is(100, 180, 410, 320), false)).Times(1);
+    EXPECT_TRUE(move_to(460.f, 230.f));
+}
+
+TEST_F(PointerResizeTest, PressInNorthWestQuadrant_DragsNorthWestCorner)
+{
+    auto container = make_floating_under_pointer();
+    ASSERT_TRUE(press(150.f, 250.f));
+
+    EXPECT_CALL(*container, set_logical_area(area_is(90, 180, 410, 320), false)).Times(1);
+    EXPECT_TRUE(move_to(140.f, 230.f));
+}
+
+TEST_F(PointerResizeTest, PressAtExactCenter_DragsSouthEastCorner)
+{
+    auto container = make_floating_under_pointer();
+    ASSERT_TRUE(press(300.f, 350.f));
+
+    EXPECT_CALL(*container, set_logical_area(area_is(100, 200, 410, 310), false)).Times(1);
+    EXPECT_TRUE(move_to(310.f, 360.f));
+}
+
+TEST_F(PointerResizeTest, HorizontalMotion_OnlyChangesWidth)
+{
+    auto container = make_floating_under_pointer();
+    ASSERT_TRUE(press(150.f, 250.f));
+
+    EXPECT_CALL(*container, set_logical_area(area_is(90, 200, 410, 300), false)).Times(1);
+    EXPECT_TRUE(move_to(140.f, 250.f));
+}
+
+TEST_F(PointerResizeTest, VerticalMotion_OnlyChangesHeight)
+{
+    auto container = make_floating_under_pointer();
+    ASSERT_TRUE(press(150.f, 250.f));
+
+    EXPECT_CALL(*container, set_logical_area(area_is(100, 180, 400, 320), false)).Times(1);
+    EXPECT_TRUE(move_to(150.f, 230.f));
+}
+
+TEST_F(PointerResizeTest, TiledContainer_DiagonalDrag_ResizesAgainstBothNeighbors)
+{
+    auto container = std::make_shared<NiceMock<test::MockContainer>>();
+    auto south = std::make_shared<NiceMock<test::MockContainer>>();
+    auto east = std::make_shared<NiceMock<test::MockContainer>>();
+    for (auto const& c : { container, south, east })
+    {
+        ON_CALL(*c, anchored()).WillByDefault(Return(true));
+        ON_CALL(*c, get_min_width()).WillByDefault(Return(50));
+        ON_CALL(*c, get_min_height()).WillByDefault(Return(50));
+    }
+    ON_CALL(*container, get_logical_area()).WillByDefault(Return(default_area));
+    ON_CALL(*south, get_logical_area()).WillByDefault(Return(geom::Rectangle {
+        { 100, 500 },
+        { 400, 300 }
+    }));
+    ON_CALL(*east, get_logical_area()).WillByDefault(Return(geom::Rectangle {
+        { 500, 200 },
+        { 400, 300 }
+    }));
+    // Back-references are weak: returning `container` by value from the
+    // neighbors' actions would form a shared_ptr cycle and leak the mocks.
+    auto const container_lock = [weak = std::weak_ptr<Container>(container)]()
+    {
+        return weak.lock();
+    };
+    ON_CALL(*container, neighbor_south()).WillByDefault(Return(south));
+    ON_CALL(*south, neighbor_north()).WillByDefault(container_lock);
+    ON_CALL(*container, neighbor_east()).WillByDefault(Return(east));
+    ON_CALL(*east, neighbor_west()).WillByDefault(container_lock);
+    ON_CALL(*output, intersect(_, _)).WillByDefault(Return(container));
+
+    ASSERT_TRUE(press(450.f, 450.f));
+
+    // The south edge moves down by 20 and the east edge moves right by 10.
+    EXPECT_CALL(*container, set_logical_area(area_is(100, 200, 400, 320), false)).Times(1);
+    EXPECT_CALL(*south, set_logical_area(area_is(100, 520, 400, 280), false)).Times(1);
+    EXPECT_CALL(*container, set_logical_area(area_is(100, 200, 410, 300), false)).Times(1);
+    EXPECT_CALL(*east, set_logical_area(area_is(510, 200, 390, 300), false)).Times(1);
+    EXPECT_TRUE(move_to(460.f, 470.f));
+}
+
+TEST_F(PointerResizeTest, PressWithoutModifiers_IsNotConsumed)
+{
+    make_floating_under_pointer();
+    EXPECT_CALL(*command_controller, select_container(_)).Times(0);
+
+    EXPECT_FALSE(press(450.f, 450.f, 0));
+    EXPECT_EQ(state->mode(), WindowManagerMode::normal);
+}
+
+TEST_F(PointerResizeTest, PressWithAdditionalModifiers_IsNotConsumed)
+{
+    make_floating_under_pointer();
+
+    EXPECT_FALSE(press(450.f, 450.f, mir_input_event_modifier_meta | mir_input_event_modifier_shift));
+    EXPECT_EQ(state->mode(), WindowManagerMode::normal);
+}
+
+TEST_F(PointerResizeTest, PressWithPrimaryButton_IsNotConsumed)
+{
+    make_floating_under_pointer();
+
+    EXPECT_FALSE(press(450.f, 450.f, mir_input_event_modifier_meta, mir_pointer_button_primary));
+    EXPECT_EQ(state->mode(), WindowManagerMode::normal);
+}
+
+TEST_F(PointerResizeTest, PressWhileAnotherButtonIsHeld_IsNotConsumed)
+{
+    make_floating_under_pointer();
+
+    EXPECT_FALSE(press(450.f, 450.f, mir_input_event_modifier_meta, mir_pointer_button_primary | mir_pointer_button_secondary));
+    EXPECT_EQ(state->mode(), WindowManagerMode::normal);
+}
+
+TEST_F(PointerResizeTest, PrimaryButtonIsSecondary_ResizeIsOnThePrimaryButton)
+{
+    ON_CALL(*config, get_primary_button())
+        .WillByDefault(Return(mir_pointer_button_secondary));
+    make_floating_under_pointer();
+
+    EXPECT_FALSE(press(450.f, 450.f, mir_input_event_modifier_meta, mir_pointer_button_secondary));
+    EXPECT_TRUE(press(450.f, 450.f, mir_input_event_modifier_meta, mir_pointer_button_primary));
+    EXPECT_EQ(state->mode(), WindowManagerMode::resizing);
+}
+
+TEST_F(PointerResizeTest, Disabled_PressIsNotConsumed)
+{
+    ON_CALL(*config, pointer_resize())
+        .WillByDefault(Return(PointerResizeConfiguration {
+            .enabled = false,
+            .modifiers = mir_input_event_modifier_meta }));
+    make_floating_under_pointer();
+
+    EXPECT_FALSE(press(450.f, 450.f));
+    EXPECT_EQ(state->mode(), WindowManagerMode::normal);
+}
+
+TEST_F(PointerResizeTest, NoContainerUnderPointer_PressIsNotConsumed)
+{
+    EXPECT_FALSE(press(450.f, 450.f));
+    EXPECT_EQ(state->mode(), WindowManagerMode::normal);
+}
+
+TEST_F(PointerResizeTest, ContainerIsNotResizable_PressIsNotConsumed)
+{
+    auto container = make_floating_under_pointer();
+    ON_CALL(*container, is_resizable()).WillByDefault(Return(false));
+
+    EXPECT_FALSE(press(450.f, 450.f));
+    EXPECT_EQ(state->mode(), WindowManagerMode::normal);
+}
+
+TEST_F(PointerResizeTest, ContainerIsFullscreen_PressIsNotConsumed)
+{
+    auto container = make_floating_under_pointer();
+    ON_CALL(*container, is_fullscreen()).WillByDefault(Return(true));
+
+    EXPECT_FALSE(press(450.f, 450.f));
+    EXPECT_EQ(state->mode(), WindowManagerMode::normal);
+}
+
+TEST_F(PointerResizeTest, NotInNormalMode_PressIsNotConsumed)
+{
+    make_floating_under_pointer();
+    state->mode(WindowManagerMode::moving);
+
+    EXPECT_FALSE(press(450.f, 450.f));
+    EXPECT_EQ(state->mode(), WindowManagerMode::moving);
+}
+
+TEST_F(PointerResizeTest, Release_IsConsumedAndStopsResizing)
+{
+    auto container = make_floating_under_pointer();
+    ASSERT_TRUE(press(450.f, 450.f));
+
+    EXPECT_TRUE(release(450.f, 450.f));
+    EXPECT_EQ(state->mode(), WindowManagerMode::normal);
+
+    EXPECT_CALL(*container, set_logical_area(_, _)).Times(0);
+    EXPECT_FALSE(move_to(460.f, 470.f, 0));
+}
+
+TEST_F(PointerResizeTest, ReleaseOfAnotherButton_IsConsumedAndResizeContinues)
+{
+    auto container = make_floating_under_pointer();
+    ASSERT_TRUE(press(450.f, 450.f));
+
+    EXPECT_TRUE(release(450.f, 450.f, mir_pointer_button_secondary));
+    EXPECT_EQ(state->mode(), WindowManagerMode::resizing);
+
+    EXPECT_CALL(*container, set_logical_area(area_is(100, 200, 410, 320), false)).Times(1);
+    EXPECT_TRUE(move_to(460.f, 470.f));
+}
+
+TEST_F(PointerResizeTest, PressOfAnotherButtonWhileResizing_IsConsumed)
+{
+    make_floating_under_pointer();
+    ASSERT_TRUE(press(450.f, 450.f));
+
+    EXPECT_TRUE(press(450.f, 450.f, mir_input_event_modifier_meta, mir_pointer_button_primary | mir_pointer_button_secondary));
+    EXPECT_EQ(state->mode(), WindowManagerMode::resizing);
+}
+
+TEST_F(PointerResizeTest, ContainerStopsBeingResizable_ResizeStops)
+{
+    auto container = make_floating_under_pointer();
+    ASSERT_TRUE(press(450.f, 450.f));
+
+    ON_CALL(*container, is_resizable()).WillByDefault(Return(false));
+    EXPECT_CALL(*container, set_logical_area(_, _)).Times(0);
+    EXPECT_FALSE(move_to(460.f, 470.f));
+    EXPECT_EQ(state->mode(), WindowManagerMode::normal);
+}
+
+TEST_F(PointerResizeTest, DisabledWhileResizing_ResizeContinuesUntilRelease)
+{
+    auto container = make_floating_under_pointer();
+    ASSERT_TRUE(press(450.f, 450.f));
+
+    ON_CALL(*config, pointer_resize())
+        .WillByDefault(Return(PointerResizeConfiguration { .enabled = false }));
+
+    EXPECT_CALL(*container, set_logical_area(area_is(100, 200, 410, 320), false)).Times(1);
+    EXPECT_TRUE(move_to(460.f, 470.f));
+    EXPECT_TRUE(release(460.f, 470.f));
+    EXPECT_EQ(state->mode(), WindowManagerMode::normal);
+}
+
+TEST_F(PointerResizeTest, ResizeRequestedByClient_ReleaseIsNotConsumed)
+{
+    auto container = make_floating_under_pointer();
+    service.handle_request_resize(container, mir_pointer_action_button_down, mir_resize_edge_southeast, 450.f, 450.f);
+    ASSERT_EQ(state->mode(), WindowManagerMode::resizing);
+
+    EXPECT_FALSE(release(450.f, 450.f));
+    EXPECT_EQ(state->mode(), WindowManagerMode::normal);
 }

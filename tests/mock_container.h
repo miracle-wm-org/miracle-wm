@@ -35,6 +35,7 @@ namespace test
             render_id_ = 0;
             ON_CALL(*this, is_floatable()).WillByDefault(::testing::Return(true));
             ON_CALL(*this, is_movable()).WillByDefault(::testing::Return(true));
+            ON_CALL(*this, is_resizable()).WillByDefault(::testing::Return(true));
         }
         MOCK_METHOD(void, show, (), (override));
         MOCK_METHOD(void, hide, (), (override));
@@ -79,6 +80,7 @@ namespace test
         MOCK_METHOD(bool, is_fullscreen, (), (const, override));
         MOCK_METHOD(bool, is_floatable, (), (const, override));
         MOCK_METHOD(bool, is_movable, (), (const, override));
+        MOCK_METHOD(bool, is_resizable, (), (const, override));
         MOCK_METHOD(std::optional<miral::Window>, window, (), (const, override));
         MOCK_METHOD(bool, select_next, (Direction), (override));
         MOCK_METHOD(bool, pinned, (), (const, override));
