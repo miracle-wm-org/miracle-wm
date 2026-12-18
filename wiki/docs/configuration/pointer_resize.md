@@ -2,17 +2,7 @@
 "Pointer resize" refers to functionality that enables users to resize a
 container from anywhere inside of it, without having to grab its decorations.
 If enabled, the user may hold down the modifier keys and the secondary mouse
-button over a container to begin resizing. The corner of the container that is
-nearest to the pointer follows the pointer until the button is released. Moving
-the pointer only horizontally or only vertically resizes the container in that
-direction alone.
-
-This works for both floating and tiled containers. For a tiled container, each
-edge of the dragged corner is resized against the neighbor on that side. An edge
-without a neighbor, such as one at the edge of the output, does not move.
-
-The secondary mouse button is the button opposite to the primary button, which
-is the right mouse button by default.
+button over a container to begin resizing.
 
 ## Example
 ```yaml
@@ -40,7 +30,7 @@ pointer_resize:
 :   <small>required</small> **type:** Boolean  
     **Default:** `true`
 
-    When `false`, pointer resize is disabled entirely. When `true`, pointer resize is enabled.
+    When `false`, pointer resize is disabled. When `true`, pointer resize is enabled.
     Containers may still be resized from their decorations when this is `false`.
 
 ### `modifiers`

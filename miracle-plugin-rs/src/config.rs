@@ -424,7 +424,7 @@ impl Default for DragAndDropConfiguration {
 }
 
 /// Resizing a container by holding modifier keys and dragging with the
-/// secondary mouse button. The corner nearest the pointer is dragged.
+/// secondary mouse button.
 #[derive(Debug, Clone, Serialize)]
 pub struct PointerResizeConfiguration {
     pub enabled: bool,

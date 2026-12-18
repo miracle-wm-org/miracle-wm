@@ -94,7 +94,7 @@ struct MIRACLE_WM_CONFIG_API DragAndDropConfiguration
 };
 
 /// Configures resizing a container by holding the modifiers and dragging with the
-/// secondary mouse button. The corner nearest the pointer is the one that is dragged.
+/// secondary mouse button.
 struct MIRACLE_WM_CONFIG_API PointerResizeConfiguration
 {
     bool enabled = true;

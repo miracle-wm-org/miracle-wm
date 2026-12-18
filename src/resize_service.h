@@ -38,9 +38,8 @@ public:
         std::shared_ptr<CompositorState> const& state,
         std::shared_ptr<OutputManager> const& output_manager);
 
-    /// Drives a resize that is in progress. Otherwise, begins one if the pointer resize
-    /// modifiers are held and the secondary button was pressed over a container, in which
-    /// case the corner of the container nearest to the pointer is the one that is dragged.
+    /// Drives a resize that is in progress or begins one if the pointer resize modifiers
+    /// are held and the secondary mouse button was pressed.
     ///
     /// \returns true if the event was consumed
     bool handle_pointer_event(float x, float y, MirPointerAction action, unsigned int modifiers, MirPointerButtons buttons);
