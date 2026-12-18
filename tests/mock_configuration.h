@@ -82,6 +82,7 @@ namespace test
         MOCK_METHOD(TouchpadConfiguration, touchpad, (), (const, override));
         MOCK_METHOD(bool, get_workspace_back_and_forth, (), (const, override));
         MOCK_METHOD(glm::vec3, background_color, (), (const, override));
+        MOCK_METHOD(std::chrono::milliseconds, output_disconnect_grace_period, (), (const, override));
     };
 }
 }

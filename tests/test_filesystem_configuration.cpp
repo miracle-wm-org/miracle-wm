@@ -726,6 +726,37 @@ TEST_F(FilesystemConfigurationTest, BackgroundColorCanBeParsedFromMap)
     EXPECT_EQ(config.background_color().b, 55.f / 255.f);
 }
 
+TEST_F(FilesystemConfigurationTest, OutputDisconnectGracePeriodDefaultsToThreeSeconds)
+{
+    YAML::Node node;
+    node["resize_jump"] = 100;
+    write_yaml_node(node);
+
+    FilesystemConfiguration config(registrar, path, true);
+    EXPECT_EQ(config.output_disconnect_grace_period(), std::chrono::milliseconds(3000));
+}
+
+TEST_F(FilesystemConfigurationTest, OutputDisconnectGracePeriodCanBeParsed)
+{
+    YAML::Node node;
+    node["output_disconnect_grace_period_milliseconds"] = 500;
+    write_yaml_node(node);
+
+    FilesystemConfiguration config(registrar, path, true);
+    EXPECT_EQ(config.output_disconnect_grace_period(), std::chrono::milliseconds(500));
+}
+
+TEST_F(FilesystemConfigurationTest, NegativeOutputDisconnectGracePeriodProducesAnError)
+{
+    YAML::Node node;
+    node["output_disconnect_grace_period_milliseconds"] = -1;
+    write_yaml_node(node);
+
+    FilesystemConfiguration config(registrar, path, true);
+    EXPECT_FALSE(config.get_config_errors().empty());
+    EXPECT_EQ(config.output_disconnect_grace_period(), std::chrono::milliseconds(3000));
+}
+
 TEST_F(FilesystemConfigurationTest, MalformedBackgroundColorProducesAnError)
 {
     YAML::Node node;

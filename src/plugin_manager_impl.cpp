@@ -2352,6 +2352,7 @@ miracle::PluginConfigData PluginManagerImpl::configure()
     result.blur = accumulated.blur;
     result.workspace_back_and_forth = accumulated.workspace_back_and_forth;
     result.background_color = accumulated.background_color;
+    result.output_disconnect_grace_period_milliseconds = accumulated.output_disconnect_grace_period_milliseconds;
     return result;
 }
 

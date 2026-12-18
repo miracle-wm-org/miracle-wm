@@ -758,6 +758,11 @@ pub struct Configuration {
     /// (`"RRGGBB"`) or an RGB array `[r, g, b]` (0-255). Always fully opaque.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub background_color: Option<String>,
+
+    /// How long, in milliseconds, the workspaces of a disconnected output wait
+    /// for that output to reconnect before they are moved to another output.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub output_disconnect_grace_period_milliseconds: Option<i32>,
 }
 
 fn is_false(v: &bool) -> bool {
