@@ -687,7 +687,7 @@ TEST_F(CAPIWrapperTest, PointerResizeConfig)
 {
     auto const defaults = miracle_config_get_pointer_resize(&wrapper->config);
     EXPECT_TRUE(defaults.enabled);
-    EXPECT_EQ(defaults.modifiers, miracle_input_event_modifier_default);
+    EXPECT_EQ(defaults.modifiers, miracle::miracle_input_event_modifier_default);
 
     miracle_pointer_resize_config_t pointer_resize_config = {
         false,
