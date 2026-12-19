@@ -26,6 +26,7 @@ along with this program.  If not, see <http://www.gnu.org/licenses/>.
 #include "feature_flags.h"
 #include "geometry_helpers.h"
 #include "output_manager.h"
+#include "pointer_grab.h"
 #include "window_container.h"
 
 #include <mir/log.h>
@@ -149,16 +150,14 @@ bool DragAndDropService::handle_pointer_event(CompositorState& state, float x, f
         current_x = x;
         current_y = y;
 
-        if (fullscreen_area && !intersected->is_fullscreen()
-            && fullscreen_area->size.width.as_int() > 0 && fullscreen_area->size.height.as_int() > 0)
+        if (fullscreen_area && !intersected->is_fullscreen())
         {
-            float const rel_x = (x - miracle::geometry_helpers::gl::x(fullscreen_area->top_left))
-                / miracle::geometry_helpers::gl::width(fullscreen_area->size);
-            float const rel_y = (y - miracle::geometry_helpers::gl::y(fullscreen_area->top_left))
-                / miracle::geometry_helpers::gl::height(fullscreen_area->size);
-            container_start_x = x - rel_x * miracle::geometry_helpers::gl::width(area.size);
-            container_start_y = y - rel_y * miracle::geometry_helpers::gl::height(area.size);
-            intersected->drag(static_cast<int>(container_start_x), static_cast<int>(container_start_y));
+            if (auto const top_left = pointer_grab::anchor_to_cursor(*fullscreen_area, area.size, x, y))
+            {
+                container_start_x = miracle::geometry_helpers::gl::x(*top_left);
+                container_start_y = miracle::geometry_helpers::gl::y(*top_left);
+                intersected->drag(top_left->x.as_int(), top_left->y.as_int());
+            }
         }
         return true;
     }

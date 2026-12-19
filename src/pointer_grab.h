@@ -20,6 +20,7 @@ along with this program.  If not, see <http://www.gnu.org/licenses/>.
 
 #include <memory>
 #include <mir/geometry/rectangle.h>
+#include <optional>
 
 namespace miracle
 {
@@ -27,6 +28,15 @@ class WindowContainer;
 
 namespace pointer_grab
 {
+    /// Where to place a window of size [restored] so that the cursor at ([x], [y]) keeps
+    /// the relative position that it had on the [fullscreen] area.
+    /// @returns std::nullopt if [fullscreen] is empty
+    std::optional<mir::geometry::Point> anchor_to_cursor(
+        mir::geometry::Rectangle const& fullscreen,
+        mir::geometry::Size const& restored,
+        float x,
+        float y);
+
     /// Prepares [container] to be grabbed by the pointer at ([x], [y]) for a move
     /// or a resize, returning the logical area that the grab should start from.
     ///

@@ -34,6 +34,7 @@ set(SOURCES
     test_drag_and_drop_service.cpp
     test_move_service.cpp
     test_resize_service.cpp
+    test_pointer_grab.cpp
     test_render_data_manager.cpp
     test_blur_math.cpp
     test_resize_math.cpp

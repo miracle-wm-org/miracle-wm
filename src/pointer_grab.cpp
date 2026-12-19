@@ -21,6 +21,25 @@ along with this program.  If not, see <http://www.gnu.org/licenses/>.
 namespace miracle
 {
 
+std::optional<geom::Point> pointer_grab::anchor_to_cursor(
+    geom::Rectangle const& fullscreen,
+    geom::Size const& restored,
+    float x,
+    float y)
+{
+    int const fullscreen_width = fullscreen.size.width.as_int();
+    int const fullscreen_height = fullscreen.size.height.as_int();
+    if (fullscreen_width <= 0 || fullscreen_height <= 0)
+        return std::nullopt;
+
+    float const rel_x = (x - static_cast<float>(fullscreen.top_left.x.as_int())) / static_cast<float>(fullscreen_width);
+    float const rel_y = (y - static_cast<float>(fullscreen.top_left.y.as_int())) / static_cast<float>(fullscreen_height);
+    return geom::Point {
+        static_cast<int>(x - rel_x * static_cast<float>(restored.width.as_int())),
+        static_cast<int>(y - rel_y * static_cast<float>(restored.height.as_int()))
+    };
+}
+
 geom::Rectangle pointer_grab::begin(std::shared_ptr<WindowContainer> const& container, float x, float y)
 {
     if (Container::as_leaf(container) || !container->is_fullscreen())
@@ -31,18 +50,11 @@ geom::Rectangle pointer_grab::begin(std::shared_ptr<WindowContainer> const& cont
         return fullscreen_area;
 
     auto area = container->get_logical_area();
-    int const fullscreen_width = fullscreen_area.size.width.as_int();
-    int const fullscreen_height = fullscreen_area.size.height.as_int();
-    if (fullscreen_width <= 0 || fullscreen_height <= 0)
-        return area;
-
-    float const rel_x = (x - static_cast<float>(fullscreen_area.top_left.x.as_int())) / static_cast<float>(fullscreen_width);
-    float const rel_y = (y - static_cast<float>(fullscreen_area.top_left.y.as_int())) / static_cast<float>(fullscreen_height);
-    area.top_left = {
-        static_cast<int>(x - rel_x * static_cast<float>(area.size.width.as_int())),
-        static_cast<int>(y - rel_y * static_cast<float>(area.size.height.as_int()))
-    };
-    container->move_to(area.top_left.x.as_int(), area.top_left.y.as_int(), false);
+    if (auto const top_left = anchor_to_cursor(fullscreen_area, area.size, x, y))
+    {
+        area.top_left = *top_left;
+        container->move_to(area.top_left.x.as_int(), area.top_left.y.as_int(), false);
+    }
     return area;
 }
 

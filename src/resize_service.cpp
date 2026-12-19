@@ -112,8 +112,6 @@ bool ResizeService::try_begin_from_pointer(
     if (!container || !container->is_resizable())
         return false;
 
-    // A fullscreen container leaves fullscreen when it is grabbed. Tiled containers
-    // are left fullscreen, and so cannot be resized.
     auto const area = pointer_grab::begin(container, x, y);
     if (container->is_fullscreen())
         return false;
