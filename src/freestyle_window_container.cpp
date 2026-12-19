@@ -128,7 +128,7 @@ void FreestyleWindowContainer::commit_changes()
 
     if (restoring && saved_area)
     {
-        window_controller->set_rectangle(w, get_visible_area(), saved_area.value(), true);
+        window_controller->set_rectangle(w, get_visible_area(), saved_area.value(), !is_dragging_);
         pre_fullscreen_area_.reset();
     }
 
@@ -442,6 +442,10 @@ bool FreestyleWindowContainer::drag_start()
     if (is_maximized())
         restore_from_maximize();
     is_dragging_ = true;
+
+    if (is_fullscreen())
+        toggle_fullscreen();
+
     constrain();
     return true;
 }

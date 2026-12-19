@@ -200,6 +200,34 @@ TEST_F(FreestyleWindowContainerTest, ToggleFullscreenRestoresAreaWhenLeavingFull
     container_with_border->toggle_fullscreen();
 }
 
+TEST_F(FreestyleWindowContainerTest, DragStartOnFullscreenWindowRestoresItWithoutAnimation)
+{
+    // Go fullscreen first so that the pre-fullscreen area is saved
+    ON_CALL(*window_controller, get_state(window))
+        .WillByDefault(Return(mir_window_state_restored));
+    container_with_border->toggle_fullscreen();
+
+    ON_CALL(*window_controller, get_state(window))
+        .WillByDefault(Return(mir_window_state_fullscreen));
+    EXPECT_CALL(*window_controller, change_state(window, mir_window_state_restored)).Times(1);
+    EXPECT_CALL(*window_controller, set_rectangle(window, _, Truly([](geom::Rectangle const& r)
+    {
+        return r.top_left == geom::Point { 100, 200 }
+        && r.size == geom::Size { 400, 300 };
+    }),
+                                        false))
+        .Times(1);
+    EXPECT_TRUE(container_with_border->drag_start());
+}
+
+TEST_F(FreestyleWindowContainerTest, DragStartOnRestoredWindowDoesNotChangeState)
+{
+    ON_CALL(*window_controller, get_state(window))
+        .WillByDefault(Return(mir_window_state_restored));
+    EXPECT_CALL(*window_controller, change_state(window, _)).Times(0);
+    EXPECT_TRUE(container_with_border->drag_start());
+}
+
 TEST_F(FreestyleWindowContainerTest, ConstrainCallsNoclipWhenFullscreen)
 {
     ON_CALL(*window_controller, get_state(window))
