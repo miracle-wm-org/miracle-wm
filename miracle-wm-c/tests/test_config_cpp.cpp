@@ -76,6 +76,10 @@ TEST_F(KeymapConfigurationTest, CanMergeMiracleConfig)
     first.drag_and_drop = miracle::DragAndDropConfiguration {
         .enabled = false,
     };
+    first.pointer_resize = miracle::PointerResizeConfiguration {
+        .enabled = true,
+        .modifiers = mir_input_event_modifier_alt,
+    };
     first.mouse_configuration = miral::InputConfiguration::Mouse();
     first.mouse_configuration->acceleration_bias(2.f);
     first.keyboard_configuration = miral::InputConfiguration::Keyboard();
@@ -147,6 +151,10 @@ TEST_F(KeymapConfigurationTest, CanMergeMiracleConfig)
     second.drag_and_drop = miracle::DragAndDropConfiguration {
         .enabled = true
     };
+    second.pointer_resize = miracle::PointerResizeConfiguration {
+        .enabled = false,
+        .modifiers = mir_input_event_modifier_ctrl,
+    };
     second.mouse_configuration = miral::InputConfiguration::Mouse();
     second.mouse_configuration->acceleration_bias(4.f);
     second.keyboard_configuration = miral::InputConfiguration::Keyboard();
@@ -210,6 +218,8 @@ TEST_F(KeymapConfigurationTest, CanMergeMiracleConfig)
     EXPECT_THAT(merged.workspace_configs.value[1].name, Eq("second"));
     EXPECT_THAT(*merged.move_modifier, Eq(mir_input_event_modifier_shift));
     EXPECT_THAT(merged.drag_and_drop->enabled, Eq(true));
+    EXPECT_THAT(merged.pointer_resize->enabled, Eq(false));
+    EXPECT_THAT(merged.pointer_resize->modifiers, Eq(mir_input_event_modifier_ctrl));
     // TODO: This seems to not work right now, probably a Mir issue
     //  EXPECT_THAT(*merged.mouse_configuration->acceleration_bias(), Eq(4.f));
     EXPECT_THAT(*merged.keyboard_configuration->repeat_delay(), Eq(4.f));

@@ -109,6 +109,11 @@ std::weak_ptr<ParentContainer> PluginManagedContainer::get_parent() const
 
 void PluginManagedContainer::commit_changes()
 {
+    apply_pending_state(true);
+}
+
+void PluginManagedContainer::apply_pending_state(bool with_animations)
+{
     auto const w = window_;
 
     if (!next_state_)
@@ -145,7 +150,7 @@ void PluginManagedContainer::commit_changes()
 
     if (restoring && saved_area)
     {
-        window_controller->set_rectangle(w, get_visible_area(), saved_area.value(), true);
+        window_controller->set_rectangle(w, get_visible_area(), saved_area.value(), with_animations);
         pre_fullscreen_area_.reset();
     }
 
@@ -286,6 +291,17 @@ bool PluginManagedContainer::set_size(std::optional<int> const& width, std::opti
         height.value_or(area.size.height.as_int())
     };
     set_logical_area(area, true);
+    return true;
+}
+
+bool PluginManagedContainer::exit_fullscreen(bool with_animations)
+{
+    if (!is_fullscreen())
+        return false;
+
+    next_state_ = mir_window_state_restored;
+    next_depth_layer_ = mir_depth_layer_application;
+    apply_pending_state(with_animations);
     return true;
 }
 

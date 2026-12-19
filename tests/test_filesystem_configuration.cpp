@@ -898,6 +898,57 @@ TEST_F(FilesystemConfigurationTest, DragAndDropMissingModifiers)
     EXPECT_EQ(config.drag_and_drop().modifiers, miracle_input_event_modifier_default | mir_input_event_modifier_shift);
 }
 
+TEST_F(FilesystemConfigurationTest, PointerResizeDefaults)
+{
+    FilesystemConfiguration config(registrar, path, true);
+    EXPECT_EQ(config.pointer_resize().enabled, true);
+    EXPECT_EQ(config.pointer_resize().modifiers, miracle_input_event_modifier_default);
+}
+
+TEST_F(FilesystemConfigurationTest, PointerResizeAllValues)
+{
+    YAML::Node pointer_resize;
+    pointer_resize["enabled"] = false;
+    pointer_resize["modifiers"].push_back("alt");
+    pointer_resize["modifiers"].push_back("shift");
+
+    YAML::Node node;
+    node["pointer_resize"] = pointer_resize;
+    write_yaml_node(node);
+
+    FilesystemConfiguration config(registrar, path, true);
+    EXPECT_EQ(config.pointer_resize().enabled, false);
+    EXPECT_EQ(config.pointer_resize().modifiers, mir_input_event_modifier_alt | mir_input_event_modifier_shift);
+}
+
+TEST_F(FilesystemConfigurationTest, PointerResizeMissingEnabled)
+{
+    YAML::Node pointer_resize;
+    pointer_resize["modifiers"].push_back("alt");
+
+    YAML::Node node;
+    node["pointer_resize"] = pointer_resize;
+    write_yaml_node(node);
+
+    FilesystemConfiguration config(registrar, path, true);
+    EXPECT_EQ(config.pointer_resize().enabled, true);
+    EXPECT_EQ(config.pointer_resize().modifiers, mir_input_event_modifier_alt);
+}
+
+TEST_F(FilesystemConfigurationTest, PointerResizeMissingModifiers)
+{
+    YAML::Node pointer_resize;
+    pointer_resize["enabled"] = false;
+
+    YAML::Node node;
+    node["pointer_resize"] = pointer_resize;
+    write_yaml_node(node);
+
+    FilesystemConfiguration config(registrar, path, true);
+    EXPECT_EQ(config.pointer_resize().enabled, false);
+    EXPECT_EQ(config.pointer_resize().modifiers, miracle_input_event_modifier_default);
+}
+
 struct AnimationTypeParam
 {
     std::string value;

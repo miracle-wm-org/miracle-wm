@@ -772,6 +772,20 @@ bool LeafContainer::drag_start()
         mir::log_error("Attempting to start a drag when we are already dragging");
 
     is_dragging_ = true;
+
+    if (is_fullscreen())
+    {
+        toggle_fullscreen();
+
+        // Snap to the tile's size right away (no animation) so the window that is
+        // being dragged is the size that it will be once it is dropped.
+        auto const visible_area = get_visible_area();
+        miral::WindowSpecification spec;
+        spec.top_left() = visible_area.top_left;
+        spec.size() = visible_area.size;
+        window_controller->modify(window_, spec);
+    }
+
     constrain();
     return true;
 }

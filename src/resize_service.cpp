@@ -17,10 +17,26 @@ along with this program.  If not, see <http://www.gnu.org/licenses/>.
 
 #include "resize_service.h"
 
+#include "abstract_output.h"
 #include "parent_container.h"
+#include "pointer_grab.h"
+#include "window_container.h"
 
 namespace miracle
 {
+
+namespace
+{
+    /// The corner of [area] that is nearest to the point.
+    MirResizeEdge nearest_corner(geom::Rectangle const& area, float x, float y)
+    {
+        float const center_x = static_cast<float>(area.top_left.x.as_int()) + static_cast<float>(area.size.width.as_int()) / 2.f;
+        float const center_y = static_cast<float>(area.top_left.y.as_int()) + static_cast<float>(area.size.height.as_int()) / 2.f;
+        int const horizontal = x < center_x ? mir_resize_edge_west : mir_resize_edge_east;
+        int const vertical = y < center_y ? mir_resize_edge_north : mir_resize_edge_south;
+        return static_cast<MirResizeEdge>(horizontal | vertical);
+    }
+}
 
 ResizeService::ResizeService(
     std::shared_ptr<AbstractCommandController> const& command_controller,
@@ -37,6 +53,7 @@ ResizeService::ResizeService(
 void ResizeService::stop()
 {
     is_resizing = false;
+    held_button.reset();
     last_x = 0;
     last_y = 0;
     resize_top_left = {};
@@ -51,13 +68,80 @@ void ResizeService::cancel()
         stop();
 }
 
-bool ResizeService::handle_pointer_event(float x, float y, MirPointerAction action)
+void ResizeService::begin(
+    std::shared_ptr<WindowContainer> const& container, geom::Rectangle const& area, MirResizeEdge edge, float x, float y)
+{
+    is_resizing = true;
+    resizing_container = container;
+    resize_edge = edge;
+    last_x = x;
+    last_y = y;
+    resize_top_left = area.top_left;
+    resize_size = area.size;
+    command_controller->set_mode(WindowManagerMode::resizing);
+}
+
+bool ResizeService::try_begin_from_pointer(
+    float x, float y, MirPointerAction action, unsigned int modifiers, MirPointerButtons buttons)
+{
+    if (action != mir_pointer_action_button_down)
+        return false;
+
+    auto const pointer_resize = config->pointer_resize();
+    if (!pointer_resize.enabled)
+        return false;
+
+    // The resize is on the button opposite to the one that moves a container.
+    auto const button = config->get_primary_button() == mir_pointer_button_secondary
+        ? mir_pointer_button_primary
+        : mir_pointer_button_secondary;
+    if (buttons != button)
+        return false;
+
+    if (config->process_modifier(pointer_resize.modifiers) != modifiers)
+        return false;
+
+    if (state->mode() != WindowManagerMode::normal)
+        return false;
+
+    auto const output = output_manager->focused();
+    if (!output)
+        return false;
+
+    auto const container = output->intersect(x, y);
+    if (!container || !container->is_resizable())
+        return false;
+
+    auto const area = pointer_grab::begin(container, x, y);
+    if (container->is_fullscreen())
+        return false;
+
+    // Unlike a move, the container does not need to be focused beforehand.
+    command_controller->select_container(container);
+    begin(container, area, nearest_corner(area, x, y), x, y);
+    held_button = button;
+    return true;
+}
+
+bool ResizeService::handle_pointer_event(
+    float x, float y, MirPointerAction action, unsigned int modifiers, MirPointerButtons buttons)
 {
     std::lock_guard lock { mutex_ };
     if (!is_resizing)
-        return false;
+        return try_begin_from_pointer(x, y, action, modifiers, buttons);
 
-    if (action == mir_pointer_action_button_up)
+    // A resize that was begun with the pointer resize binding owns the pointer until
+    // the button is released. The press was consumed, so the release must be as well.
+    bool const from_pointer = held_button.has_value();
+    if (from_pointer)
+    {
+        if ((buttons & *held_button) == 0)
+        {
+            stop();
+            return true;
+        }
+    }
+    else if (action == mir_pointer_action_button_up)
     {
         stop();
         return false;
@@ -65,10 +149,17 @@ bool ResizeService::handle_pointer_event(float x, float y, MirPointerAction acti
 
     // Only process motion events (ignore button_down, etc.)
     if (action != mir_pointer_action_motion)
-        return false;
+        return from_pointer;
 
     auto const container = resizing_container.lock();
     if (!container)
+    {
+        stop();
+        return false;
+    }
+
+    // The container may stop being resizable while the resize is in progress.
+    if (from_pointer && (!container->is_resizable() || container->is_fullscreen()))
     {
         stop();
         return false;
@@ -150,17 +241,7 @@ void ResizeService::handle_request_resize(std::shared_ptr<WindowContainer> const
 {
     std::lock_guard lock { mutex_ };
     if (action == mir_pointer_action_button_down && !is_resizing)
-    {
-        is_resizing = true;
-        resizing_container = container;
-        resize_edge = edge;
-        last_x = x;
-        last_y = y;
-        auto const rect = container->get_logical_area();
-        resize_top_left = rect.top_left;
-        resize_size = rect.size;
-        command_controller->set_mode(WindowManagerMode::resizing);
-    }
+        begin(container, container->get_logical_area(), edge, x, y);
 }
 
 } // namespace miracle

@@ -23,7 +23,9 @@ along with this program.  If not, see <http://www.gnu.org/licenses/>.
 #include "config.h"
 #include "output_manager.h"
 #include <mir/geometry/point.h>
+#include <mir/geometry/rectangle.h>
 #include <mir/geometry/size.h>
+#include <optional>
 
 namespace miracle
 {
@@ -37,13 +39,21 @@ public:
         std::shared_ptr<CompositorState> const& state,
         std::shared_ptr<OutputManager> const& output_manager);
 
-    bool handle_pointer_event(float x, float y, MirPointerAction action);
+    /// Drives a resize that is in progress or begins one if the pointer resize modifiers
+    /// are held and the secondary mouse button was pressed.
+    ///
+    /// \returns true if the event was consumed
+    bool handle_pointer_event(float x, float y, MirPointerAction action, unsigned int modifiers, MirPointerButtons buttons);
+
+    /// Begins a resize that was requested by the client, e.g. from its decorations.
     void handle_request_resize(std::shared_ptr<WindowContainer> const& container, MirPointerAction action, MirResizeEdge edge, float x, float y);
 
     /// Abandons a resize that is in progress, leaving the window as it is now.
     void cancel();
 
 private:
+    void begin(std::shared_ptr<WindowContainer> const& container, mir::geometry::Rectangle const& area, MirResizeEdge edge, float x, float y);
+    bool try_begin_from_pointer(float x, float y, MirPointerAction action, unsigned int modifiers, MirPointerButtons buttons);
     void stop();
 
     std::shared_ptr<AbstractCommandController> command_controller;
@@ -55,6 +65,9 @@ private:
     std::weak_ptr<WindowContainer> resizing_container;
     MirResizeEdge resize_edge = mir_resize_edge_none;
     bool is_resizing = false;
+    /// The button that is held to continue a resize that was begun by the pointer
+    /// resize binding. Unset when the resize was requested by the client.
+    std::optional<MirPointerButton> held_button;
     float last_x = 0;
     float last_y = 0;
     // For floating windows: accumulated position+size (miral-style, never re-read from constrained window)

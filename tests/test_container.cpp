@@ -572,3 +572,147 @@ TEST_F(ContainerExecuteResizeTest, ResizeNoneEdgeDoesNothing)
     // Using mir_resize_edge_none (the default/no resize edge)
     Container::execute_resize(container.get(), mir_resize_edge_none, 50, 50, false);
 }
+
+// === Diagonal Edge Tests ===
+TEST_F(ContainerExecuteResizeTest, ResizeSouthEastResizesBothAxes)
+{
+    SetupNeighbor(south_neighbor, make_rectangle(100, 400, 400, 200));
+    SetupNeighbor(east_neighbor, make_rectangle(500, 100, 200, 300));
+
+    ON_CALL(*container, neighbor_south())
+        .WillByDefault(Return(south_neighbor));
+    ON_CALL(*south_neighbor, neighbor_north())
+        .WillByDefault(Return(container));
+    ON_CALL(*container, neighbor_east())
+        .WillByDefault(Return(east_neighbor));
+    ON_CALL(*east_neighbor, neighbor_west())
+        .WillByDefault(Return(container));
+
+    // South: container grows to 330 tall, south neighbor gives up 30 from its north edge.
+    EXPECT_CALL(*container, set_logical_area(make_rectangle(100, 100, 400, 330), false))
+        .Times(1);
+    EXPECT_CALL(*south_neighbor, set_logical_area(make_rectangle(100, 430, 400, 170), false))
+        .Times(1);
+
+    // East: container grows to 450 wide, east neighbor gives up 50 from its west edge.
+    EXPECT_CALL(*container, set_logical_area(make_rectangle(100, 100, 450, 300), false))
+        .Times(1);
+    EXPECT_CALL(*east_neighbor, set_logical_area(make_rectangle(550, 100, 150, 300), false))
+        .Times(1);
+
+    EXPECT_CALL(*container, commit_changes())
+        .Times(2);
+    EXPECT_CALL(*south_neighbor, commit_changes())
+        .Times(1);
+    EXPECT_CALL(*east_neighbor, commit_changes())
+        .Times(1);
+
+    Container::execute_resize(container.get(), mir_resize_edge_southeast, 50, 30, false);
+}
+
+TEST_F(ContainerExecuteResizeTest, ResizeNorthWestResizesBothAxes)
+{
+    SetupNeighbor(north_neighbor, make_rectangle(100, -100, 400, 200));
+    SetupNeighbor(west_neighbor, make_rectangle(-100, 100, 200, 300));
+
+    ON_CALL(*container, neighbor_north())
+        .WillByDefault(Return(north_neighbor));
+    ON_CALL(*north_neighbor, neighbor_south())
+        .WillByDefault(Return(container));
+    ON_CALL(*container, neighbor_west())
+        .WillByDefault(Return(west_neighbor));
+    ON_CALL(*west_neighbor, neighbor_east())
+        .WillByDefault(Return(container));
+
+    // North: container grows to 340 tall and moves up, north neighbor gives up 40 from its south edge.
+    EXPECT_CALL(*container, set_logical_area(make_rectangle(100, 60, 400, 340), false))
+        .Times(1);
+    EXPECT_CALL(*north_neighbor, set_logical_area(make_rectangle(100, -100, 400, 160), false))
+        .Times(1);
+
+    // West: container grows to 450 wide and moves left, west neighbor gives up 50 from its east edge.
+    EXPECT_CALL(*container, set_logical_area(make_rectangle(50, 100, 450, 300), false))
+        .Times(1);
+    EXPECT_CALL(*west_neighbor, set_logical_area(make_rectangle(-100, 100, 150, 300), false))
+        .Times(1);
+
+    Container::execute_resize(container.get(), mir_resize_edge_northwest, 50, 40, false);
+}
+
+TEST_F(ContainerExecuteResizeTest, ResizeNorthEastWithoutNorthNeighborOnlyResizesEast)
+{
+    SetupNeighbor(east_neighbor, make_rectangle(500, 100, 200, 300));
+
+    ON_CALL(*container, neighbor_north())
+        .WillByDefault(Return(nullptr));
+    ON_CALL(*container, neighbor_east())
+        .WillByDefault(Return(east_neighbor));
+    ON_CALL(*east_neighbor, neighbor_west())
+        .WillByDefault(Return(container));
+
+    EXPECT_CALL(*container, set_logical_area(make_rectangle(100, 100, 450, 300), false))
+        .Times(1);
+    EXPECT_CALL(*east_neighbor, set_logical_area(make_rectangle(550, 100, 150, 300), false))
+        .Times(1);
+    EXPECT_CALL(*container, commit_changes())
+        .Times(1);
+
+    Container::execute_resize(container.get(), mir_resize_edge_northeast, 50, 30, false);
+}
+
+TEST_F(ContainerExecuteResizeTest, ResizeSouthWestWithClampedSouthNeighborOnlyResizesWest)
+{
+    // The south neighbor is 60 tall with a minimum of 50, so it cannot give up 30.
+    SetupNeighbor(south_neighbor, make_rectangle(100, 400, 400, 60));
+    SetupNeighbor(west_neighbor, make_rectangle(-100, 100, 200, 300));
+
+    ON_CALL(*container, neighbor_south())
+        .WillByDefault(Return(south_neighbor));
+    ON_CALL(*south_neighbor, neighbor_north())
+        .WillByDefault(Return(container));
+    ON_CALL(*container, neighbor_west())
+        .WillByDefault(Return(west_neighbor));
+    ON_CALL(*west_neighbor, neighbor_east())
+        .WillByDefault(Return(container));
+
+    EXPECT_CALL(*south_neighbor, set_logical_area(_, _))
+        .Times(0);
+    EXPECT_CALL(*container, set_logical_area(make_rectangle(50, 100, 450, 300), false))
+        .Times(1);
+    EXPECT_CALL(*west_neighbor, set_logical_area(make_rectangle(-100, 100, 150, 300), false))
+        .Times(1);
+    EXPECT_CALL(*container, commit_changes())
+        .Times(1);
+
+    Container::execute_resize(container.get(), mir_resize_edge_southwest, 50, 30, false);
+}
+
+TEST_F(ContainerExecuteResizeTest, ResizeSouthEastWithoutNeighborsAndUnanchoredResizesRootOnBothAxes)
+{
+    auto root = std::make_shared<NiceMock<test::MockContainer>>();
+    Mock::AllowLeak(root.get());
+
+    ON_CALL(*container, neighbor_south())
+        .WillByDefault(Return(nullptr));
+    ON_CALL(*container, neighbor_east())
+        .WillByDefault(Return(nullptr));
+    ON_CALL(*container, anchored())
+        .WillByDefault(Return(false));
+    ON_CALL(*container, root())
+        .WillByDefault(Return(root));
+    ON_CALL(*root, get_logical_area())
+        .WillByDefault(Return(make_rectangle(100, 100, 400, 300)));
+    ON_CALL(*root, get_min_width())
+        .WillByDefault(Return(50));
+    ON_CALL(*root, get_min_height())
+        .WillByDefault(Return(50));
+
+    EXPECT_CALL(*root, set_logical_area(make_rectangle(100, 100, 400, 330), false))
+        .Times(1);
+    EXPECT_CALL(*root, set_logical_area(make_rectangle(100, 100, 450, 300), false))
+        .Times(1);
+    EXPECT_CALL(*root, commit_changes())
+        .Times(2);
+
+    Container::execute_resize(container.get(), mir_resize_edge_southeast, 50, 30, false);
+}

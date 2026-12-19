@@ -1030,6 +1030,24 @@ extern "C"
         data->drag_and_drop->modifiers = drag_and_drop_config->modifiers;
     }
 
+    miracle_pointer_resize_config_t miracle_config_get_pointer_resize(const miracle_config_data_t* config)
+    {
+        auto data = static_cast<const miracle::ConfigData*>(config->_internal);
+        return {
+            data->pointer_resize->enabled,
+            data->pointer_resize->modifiers
+        };
+    }
+
+    void miracle_config_set_pointer_resize(
+        miracle_config_data_t* config,
+        miracle_pointer_resize_config_t* pointer_resize_config)
+    {
+        auto data = static_cast<miracle::ConfigData*>(config->_internal);
+        data->pointer_resize->enabled = pointer_resize_config->enabled;
+        data->pointer_resize->modifiers = pointer_resize_config->modifiers;
+    }
+
     miracle_mouse_config_t miracle_config_get_mouse_config(const miracle_config_data_t* config)
     {
         auto const data = static_cast<const miracle::ConfigData*>(config->_internal);

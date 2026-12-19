@@ -192,6 +192,107 @@ TEST_F(MoveServiceTest, CanMoveMovableContainer)
         mir_pointer_button_primary));
 }
 
+TEST_F(MoveServiceTest, MovingFullscreenContainerExitsFullscreenAndKeepsCursorAnchored)
+{
+    auto container = std::make_shared<::testing::NiceMock<test::MockContainer>>();
+    test::MockOutput* mock_output = new test::MockOutput();
+    ON_CALL(*mock_output, intersect(::testing::_, ::testing::_))
+        .WillByDefault(::testing::Return(container));
+    std::vector<std::shared_ptr<AbstractWorkspace>> workspaces;
+    ON_CALL(*mock_output, get_workspaces())
+        .WillByDefault(::testing::Return(workspaces));
+    geom::Rectangle const output_area {
+        { 0,    0    },
+        { 1920, 1080 }
+    };
+    ON_CALL(*mock_output, get_area())
+        .WillByDefault(::testing::ReturnRef(output_area));
+    EXPECT_CALL(*output_factory, create(::testing::_, ::testing::_, ::testing::_))
+        .WillOnce(testing::Return(std::shared_ptr<AbstractOutput>(mock_output)));
+    output_manager->create("Output1", 1, output_area, *workspace_manager);
+
+    state->add(container);
+    state->focus_container(container);
+
+    // Fullscreen until exit_fullscreen is called, then back at its restored area.
+    bool fullscreen = true;
+    geom::Rectangle const restored_area {
+        { 100, 100 },
+        { 400, 300 }
+    };
+    ON_CALL(*container, is_fullscreen())
+        .WillByDefault([&]
+    { return fullscreen; });
+    ON_CALL(*container, get_logical_area())
+        .WillByDefault([&]
+    { return fullscreen ? output_area : restored_area; });
+    EXPECT_CALL(*container, exit_fullscreen(false))
+        .WillOnce([&](bool)
+    {
+        fullscreen = false;
+        return true;
+    });
+
+    // Grabbed at the center of the fullscreen window, so the restored window is
+    // centered under the cursor: (960 - 400 / 2, 540 - 300 / 2).
+    EXPECT_CALL(*container, move_to(760, 390, false)).Times(1);
+
+    ASSERT_TRUE(service.handle_pointer_event(
+        *state,
+        960,
+        540,
+        mir_pointer_action_button_down,
+        mir_input_event_modifier_meta,
+        mir_pointer_button_primary));
+    ASSERT_EQ(state->mode(), WindowManagerMode::moving);
+
+    // Subsequent motion moves relative to the anchored position.
+    EXPECT_CALL(*container, move_to(800, 450, false)).Times(1);
+    EXPECT_TRUE(service.handle_pointer_event(
+        *state,
+        1000,
+        600,
+        mir_pointer_action_motion,
+        mir_input_event_modifier_meta,
+        mir_pointer_button_primary));
+}
+
+TEST_F(MoveServiceTest, MovingNonFullscreenContainerDoesNotExitFullscreen)
+{
+    auto container = std::make_shared<::testing::NiceMock<test::MockContainer>>();
+    test::MockOutput* mock_output = new test::MockOutput();
+    ON_CALL(*mock_output, intersect(::testing::_, ::testing::_))
+        .WillByDefault(::testing::Return(container));
+    std::vector<std::shared_ptr<AbstractWorkspace>> workspaces;
+    ON_CALL(*mock_output, get_workspaces())
+        .WillByDefault(::testing::Return(workspaces));
+    geom::Rectangle const output_area {
+        { 0,    0    },
+        { 1920, 1080 }
+    };
+    ON_CALL(*mock_output, get_area())
+        .WillByDefault(::testing::ReturnRef(output_area));
+    EXPECT_CALL(*output_factory, create(::testing::_, ::testing::_, ::testing::_))
+        .WillOnce(testing::Return(std::shared_ptr<AbstractOutput>(mock_output)));
+    output_manager->create("Output1", 1, output_area, *workspace_manager);
+
+    state->add(container);
+    state->focus_container(container);
+    ON_CALL(*container, get_logical_area())
+        .WillByDefault(::testing::Return(container_area));
+
+    EXPECT_CALL(*container, exit_fullscreen(::testing::_)).Times(0);
+    EXPECT_CALL(*container, move_to(::testing::_, ::testing::_, ::testing::_)).Times(0);
+
+    ASSERT_TRUE(service.handle_pointer_event(
+        *state,
+        150,
+        150,
+        mir_pointer_action_button_down,
+        mir_input_event_modifier_meta,
+        mir_pointer_button_primary));
+}
+
 TEST_F(MoveServiceTest, CannotMoveContainerThatIsNotMovable)
 {
     // Shell components report that they are not movable.

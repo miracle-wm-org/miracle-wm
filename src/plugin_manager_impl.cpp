@@ -2338,6 +2338,7 @@ miracle::PluginConfigData PluginManagerImpl::configure()
     result.workspace_configs = accumulated.workspace_configs;
     result.move_modifier = accumulated.move_modifier;
     result.drag_and_drop = accumulated.drag_and_drop;
+    result.pointer_resize = accumulated.pointer_resize;
     result.mouse_configuration = accumulated.mouse_configuration;
     result.keyboard_configuration = accumulated.keyboard_configuration;
     result.keymap = accumulated.keymap;

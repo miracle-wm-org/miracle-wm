@@ -64,6 +64,8 @@ public:
 
     virtual bool resize(Direction direction, int pixels) = 0;
     virtual bool toggle_fullscreen() = 0;
+    /// Takes this container out of fullscreen, if it is fullscreen.
+    virtual bool exit_fullscreen(bool with_animations);
     virtual bool select_next(Direction direction) = 0;
     virtual bool move(Direction direction) = 0;
     virtual bool move_by(Direction direction, int pixels) = 0;
@@ -75,6 +77,8 @@ public:
     virtual bool is_floatable() const = 0;
     /// Returns true if this container may be moved by the user with the pointer.
     virtual bool is_movable() const = 0;
+    /// Returns true if this container may be resized by the user with the pointer.
+    virtual bool is_resizable() const { return resizable_; }
     virtual bool drag_start() = 0;
     virtual bool drag_stop() = 0;
     virtual void drag(int x, int y) = 0;

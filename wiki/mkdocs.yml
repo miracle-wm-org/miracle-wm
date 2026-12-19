@@ -66,6 +66,7 @@ nav:
     - configuration/workspace_back_and_forth.md
     - configuration/move_modifier.md
     - configuration/drag_and_drop.md
+    - configuration/pointer_resize.md
     - configuration/output_filter.md
     - configuration/output_disconnect_grace_period.md
     - configuration/blur.md
