@@ -24,6 +24,7 @@ along with this program.  If not, see <http://www.gnu.org/licenses/>.
 #include "workspace_manager.h"
 
 #include <algorithm>
+#include <cassert>
 #include <mir/log.h>
 #include <mir/time/alarm.h>
 
@@ -35,6 +36,7 @@ OutputManager::OutputManager(
     output_factory(std::move(output_factory)),
     scheduler(std::move(scheduler))
 {
+    assert(this->scheduler);
 }
 
 OutputManager::~OutputManager() = default;
@@ -42,12 +44,7 @@ OutputManager::~OutputManager() = default;
 std::shared_ptr<AbstractOutput> OutputManager::create(
     std::string name, int id, mir::geometry::Rectangle area, WorkspaceManager& workspace_manager)
 {
-    // When every output has been disconnected, the last one stays behind as a
-    // defunct placeholder that holds on to all of the workspaces.
     bool const has_placeholder = outputs_.size() == 1 && outputs_[0]->is_defunct();
-
-    // Hands the placeholder's workspaces over to the grace period so that the
-    // placeholder can still take them back if it is the next to reconnect.
     auto const release_placeholder = [&]
     {
         auto const placeholder = outputs_[0];
@@ -77,7 +74,7 @@ std::shared_ptr<AbstractOutput> OutputManager::create(
             active->set_containers_shown(true);
         outputs_.push_back(output);
     }
-    else if (has_placeholder && (outputs_[0]->name() == name || grace_period() <= std::chrono::milliseconds::zero()))
+    else if (has_placeholder && (outputs_[0]->name() == name || scheduler->grace_period() <= std::chrono::milliseconds::zero()))
     {
         outputs_[0]->unset_defunct();
         outputs_[0]->set_info(id, name);
@@ -136,7 +133,7 @@ bool OutputManager::remove(int id, WorkspaceManager& workspace_manager)
     // Find the next available output
     auto const next = it + 1 == outputs_.end() ? outputs_.front() : *(it + 1);
 
-    if (grace_period() <= std::chrono::milliseconds::zero())
+    if (scheduler->grace_period() <= std::chrono::milliseconds::zero())
     {
         move_workspaces(*output, *next, workspace_manager);
         focus(next->id());
@@ -166,17 +163,9 @@ std::vector<std::shared_ptr<AbstractOutput>> OutputManager::outputs_including_di
     return result;
 }
 
-std::chrono::milliseconds OutputManager::grace_period() const
-{
-    if (!scheduler)
-        return std::chrono::milliseconds::zero();
-
-    return scheduler->grace_period();
-}
-
 void OutputManager::defer_reassignment(std::shared_ptr<AbstractOutput> const& output, WorkspaceManager& workspace_manager)
 {
-    auto const grace = grace_period();
+    auto const grace = scheduler->grace_period();
     mir::log_info("Output %s disconnected, its workspaces will be reassigned in %lldms unless it reconnects",
         output->name().c_str(), static_cast<long long>(grace.count()));
 
@@ -244,7 +233,7 @@ void OutputManager::reschedule_elapsed()
     for (auto const& disconnected : disconnected_)
     {
         if (disconnected.alarm->state() != mir::time::Alarm::pending)
-            disconnected.alarm->reschedule_in(grace_period());
+            disconnected.alarm->reschedule_in(scheduler->grace_period());
     }
 }
 

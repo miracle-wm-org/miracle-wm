@@ -71,10 +71,10 @@ class OutputManager
 public:
     /// \param output_factory creates the outputs
     /// \param scheduler defers the reassignment of a disconnected output's
-    ///                  workspaces. When null, they are reassigned immediately.
-    explicit OutputManager(
+    ///                  workspaces. Must not be null.
+    OutputManager(
         std::unique_ptr<OutputFactoryInterface> output_factory,
-        std::unique_ptr<OutputReassignmentScheduler> scheduler = nullptr);
+        std::unique_ptr<OutputReassignmentScheduler> scheduler);
     ~OutputManager();
 
     /// Advise that an output was connected.
@@ -137,7 +137,6 @@ private:
 
     bool focus_internal(int id);
     bool unfocus_internal(int id);
-    [[nodiscard]] std::chrono::milliseconds grace_period() const;
 
     /// Holds on to \p output and its workspaces until it reconnects or its
     /// grace period elapses.

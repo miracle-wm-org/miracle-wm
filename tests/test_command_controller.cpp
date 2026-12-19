@@ -32,6 +32,7 @@ along with this program.  If not, see <http://www.gnu.org/licenses/>.
 #include "parent_container.h"
 #include "plugin_manager.h"
 #include "scratchpad.h"
+#include "stub_output_reassignment_scheduler.h"
 #include "window_observer.h"
 #include "workspace_manager.h"
 #include "workspace_observer.h"
@@ -64,7 +65,7 @@ class CommandControllerTest : public Test
 {
 public:
     CommandControllerTest() :
-        output_manager(std::make_shared<OutputManager>(create_output_factory(output))),
+        output_manager(std::make_shared<OutputManager>(create_output_factory(output), std::make_unique<test::StubOutputReassignmentScheduler>())),
         config(std::make_shared<NiceMock<test::MockConfig>>()),
         window_controller(std::make_shared<NiceMock<test::MockWindowController>>()),
         workspace_manager(std::make_shared<WorkspaceManager>(workspace_registry, config, output_manager)),
@@ -606,7 +607,7 @@ public:
             .WillOnce(Return(output1))
             .WillOnce(Return(output2));
 
-        output_manager = std::make_shared<OutputManager>(std::move(factory));
+        output_manager = std::make_shared<OutputManager>(std::move(factory), std::make_unique<test::StubOutputReassignmentScheduler>());
         config = std::make_shared<NiceMock<test::MockConfig>>();
         window_controller = std::make_shared<NiceMock<test::MockWindowController>>();
         workspace_registry = std::make_shared<WorkspaceObserverRegistrar>();

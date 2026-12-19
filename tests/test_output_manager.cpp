@@ -18,6 +18,7 @@ along with this program.  If not, see <http://www.gnu.org/licenses/>.
 #include "mock_output_factory.h"
 #include "output_manager.h"
 #include "stub_configuration.h"
+#include "stub_output_reassignment_scheduler.h"
 #include "workspace_manager.h"
 #include "workspace_observer.h"
 #include <gmock/gmock.h>
@@ -48,7 +49,7 @@ TEST(OutputManagerTest, CreateOutputSuccess)
 
     auto workspace_registry = std::make_shared<WorkspaceObserverRegistrar>();
     auto config = std::make_shared<test::StubConfiguration>();
-    auto manager = std::make_shared<OutputManager>(std::move(mock_factory));
+    auto manager = std::make_shared<OutputManager>(std::move(mock_factory), std::make_unique<test::StubOutputReassignmentScheduler>());
     auto workspace_manager = std::make_shared<WorkspaceManager>(workspace_registry, config, manager);
 
     // Act
@@ -88,7 +89,7 @@ TEST(OutputManagerTest, UpdateOutputArea)
 
     auto workspace_registry = std::make_shared<WorkspaceObserverRegistrar>();
     auto config = std::make_shared<test::StubConfiguration>();
-    auto manager = std::make_shared<OutputManager>(std::move(mock_factory));
+    auto manager = std::make_shared<OutputManager>(std::move(mock_factory), std::make_unique<test::StubOutputReassignmentScheduler>());
     auto workspace_manager = std::make_shared<WorkspaceManager>(workspace_registry, config, manager);
 
     // Create output
@@ -127,7 +128,7 @@ TEST(OutputManagerTest, RemoveOutput)
 
     auto workspace_registry = std::make_shared<WorkspaceObserverRegistrar>();
     auto config = std::make_shared<test::StubConfiguration>();
-    auto manager = std::make_shared<OutputManager>(std::move(mock_factory));
+    auto manager = std::make_shared<OutputManager>(std::move(mock_factory), std::make_unique<test::StubOutputReassignmentScheduler>());
     auto workspace_manager = std::make_shared<WorkspaceManager>(workspace_registry, config, manager);
 
     // Create output
@@ -165,7 +166,7 @@ TEST(OutputManagerTest, FocusAndUnfocus)
 
     auto workspace_registry = std::make_shared<WorkspaceObserverRegistrar>();
     auto config = std::make_shared<test::StubConfiguration>();
-    auto manager = std::make_shared<OutputManager>(std::move(mock_factory));
+    auto manager = std::make_shared<OutputManager>(std::move(mock_factory), std::make_unique<test::StubOutputReassignmentScheduler>());
     auto workspace_manager = std::make_shared<WorkspaceManager>(workspace_registry, config, manager);
 
     // Create output
@@ -211,7 +212,7 @@ TEST(OutputManagerTest, RemoveFocusedOutput)
 
     auto workspace_registry = std::make_shared<WorkspaceObserverRegistrar>();
     auto config = std::make_shared<test::StubConfiguration>();
-    auto manager = std::make_shared<OutputManager>(std::move(mock_factory));
+    auto manager = std::make_shared<OutputManager>(std::move(mock_factory), std::make_unique<test::StubOutputReassignmentScheduler>());
     auto workspace_manager = std::make_shared<WorkspaceManager>(workspace_registry, config, manager);
 
     // Create and focus output

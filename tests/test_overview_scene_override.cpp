@@ -16,6 +16,7 @@ along with this program.  If not, see <http://www.gnu.org/licenses/>.
 **/
 
 #include "overview_scene_override.h"
+#include "stub_output_reassignment_scheduler.h"
 
 #include "animator.h"
 #include "compositor_state.h"
@@ -121,7 +122,7 @@ public:
         ON_CALL(*factory, create(_, _, _))
             .WillByDefault(Return(std::static_pointer_cast<AbstractOutput>(output)));
 
-        output_manager = std::make_shared<OutputManager>(std::move(factory));
+        output_manager = std::make_shared<OutputManager>(std::move(factory), std::make_unique<test::StubOutputReassignmentScheduler>());
         workspace_manager = std::make_shared<WorkspaceManager>(
             std::make_shared<WorkspaceObserverRegistrar>(), config, output_manager);
         output_manager->create("Output1", 1, OUTPUT_AREA, *workspace_manager);
