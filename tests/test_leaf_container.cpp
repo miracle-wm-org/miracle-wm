@@ -887,6 +887,46 @@ TEST_F(LeafContainerTest, CommitChangesCallsSetRectangleWhenNotDragging)
     leaf_container->commit_changes();
 }
 
+/// Dragging a fullscreen window takes it out of fullscreen so that it is dropped
+/// back into the tree as a regular, decorated tile.
+TEST_F(LeafContainerTest, DragStartOnFullscreenWindowRestoresIt)
+{
+    ON_CALL(*window_controller, get_state(testing::_))
+        .WillByDefault(testing::Return(mir_window_state_fullscreen));
+
+    EXPECT_CALL(*window_controller, change_state(testing::_, mir_window_state_restored))
+        .Times(1);
+
+    EXPECT_TRUE(leaf_container->drag_start());
+}
+
+TEST_F(LeafContainerTest, DragStartOnFullscreenWindowResizesItToItsTile)
+{
+    ON_CALL(*window_controller, get_state(testing::_))
+        .WillByDefault(testing::Return(mir_window_state_fullscreen));
+
+    auto const visible_area = leaf_container->get_visible_area();
+    EXPECT_CALL(*window_controller, modify(testing::_, testing::_)).Times(testing::AnyNumber());
+    EXPECT_CALL(*window_controller, modify(testing::_, testing::Truly([&](miral::WindowSpecification const& spec)
+    {
+        return spec.top_left() && spec.top_left().value() == visible_area.top_left
+            && spec.size() && spec.size().value() == visible_area.size;
+    }))).Times(1);
+
+    leaf_container->drag_start();
+}
+
+TEST_F(LeafContainerTest, DragStartOnRestoredWindowDoesNotChangeState)
+{
+    ON_CALL(*window_controller, get_state(testing::_))
+        .WillByDefault(testing::Return(mir_window_state_restored));
+
+    EXPECT_CALL(*window_controller, change_state(testing::_, testing::_))
+        .Times(0);
+
+    EXPECT_TRUE(leaf_container->drag_start());
+}
+
 // ---- urgency ----
 
 TEST_F(LeafContainerTest, UrgencyIsFalseByDefault)

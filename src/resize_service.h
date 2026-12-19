@@ -23,6 +23,7 @@ along with this program.  If not, see <http://www.gnu.org/licenses/>.
 #include "config.h"
 #include "output_manager.h"
 #include <mir/geometry/point.h>
+#include <mir/geometry/rectangle.h>
 #include <mir/geometry/size.h>
 #include <optional>
 
@@ -51,7 +52,7 @@ public:
     void cancel();
 
 private:
-    void begin(std::shared_ptr<WindowContainer> const& container, MirResizeEdge edge, float x, float y);
+    void begin(std::shared_ptr<WindowContainer> const& container, mir::geometry::Rectangle const& area, MirResizeEdge edge, float x, float y);
     bool try_begin_from_pointer(float x, float y, MirPointerAction action, unsigned int modifiers, MirPointerButtons buttons);
     void stop();
 

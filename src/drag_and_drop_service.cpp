@@ -26,6 +26,7 @@ along with this program.  If not, see <http://www.gnu.org/licenses/>.
 #include "feature_flags.h"
 #include "geometry_helpers.h"
 #include "output_manager.h"
+#include "pointer_grab.h"
 #include "window_container.h"
 
 #include <mir/log.h>
@@ -124,6 +125,13 @@ bool DragAndDropService::handle_pointer_event(CompositorState& state, float x, f
         if (!intersected || intersected != state.focused_container())
             return false;
 
+        std::optional<geom::Rectangle> fullscreen_area;
+        if (intersected->is_fullscreen())
+        {
+            if (auto const window = intersected->window())
+                fullscreen_area = geom::Rectangle { window->top_left(), window->size() };
+        }
+
         if (!intersected->drag_start())
         {
             mir::log_warning("Cannot drag container");
@@ -136,10 +144,21 @@ bool DragAndDropService::handle_pointer_event(CompositorState& state, float x, f
         command_controller->select_container(intersected);
         cursor_start_x = x;
         cursor_start_y = y;
-        container_start_x = miracle::geometry_helpers::gl::x(intersected->get_visible_area().top_left);
-        container_start_y = miracle::geometry_helpers::gl::y(intersected->get_visible_area().top_left);
+        auto const area = intersected->get_visible_area();
+        container_start_x = miracle::geometry_helpers::gl::x(area.top_left);
+        container_start_y = miracle::geometry_helpers::gl::y(area.top_left);
         current_x = x;
         current_y = y;
+
+        if (fullscreen_area && !intersected->is_fullscreen())
+        {
+            if (auto const top_left = pointer_grab::anchor_to_cursor(*fullscreen_area, area.size, x, y))
+            {
+                container_start_x = miracle::geometry_helpers::gl::x(*top_left);
+                container_start_y = miracle::geometry_helpers::gl::y(*top_left);
+                intersected->drag(top_left->x.as_int(), top_left->y.as_int());
+            }
+        }
         return true;
     }
 

@@ -364,6 +364,11 @@ void miracle::WindowContainer::update_decorations(int border_size, bool fullscre
             locked->needs_outline_change(render_id_.value(), outlined);
 }
 
+bool miracle::WindowContainer::exit_fullscreen(bool)
+{
+    return is_fullscreen() && toggle_fullscreen();
+}
+
 bool miracle::WindowContainer::needs_outline() const
 {
     return true;

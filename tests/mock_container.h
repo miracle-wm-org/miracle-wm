@@ -55,6 +55,7 @@ namespace test
         MOCK_METHOD(bool, resize, (Direction, int), (override));
         MOCK_METHOD(bool, set_size, (std::optional<int> const&, std::optional<int> const&), (override));
         MOCK_METHOD(bool, toggle_fullscreen, (), (override));
+        MOCK_METHOD(bool, exit_fullscreen, (bool), (override));
         MOCK_METHOD(void, request_horizontal_layout, (), (override));
         MOCK_METHOD(void, request_vertical_layout, (), (override));
         MOCK_METHOD(void, toggle_layout, (bool), (override));

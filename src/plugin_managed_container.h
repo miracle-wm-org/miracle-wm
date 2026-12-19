@@ -72,6 +72,7 @@ public:
     bool resize(Direction direction, int pixels) override;
     bool set_size(const std::optional<int>& width, const std::optional<int>& height) override;
     bool toggle_fullscreen() override;
+    bool exit_fullscreen(bool with_animations) override;
     void request_horizontal_layout() override;
     void request_vertical_layout() override;
     void toggle_layout(bool cycle_thru_all) override;
@@ -115,6 +116,7 @@ public:
 
 private:
     void restore_from_maximize();
+    void apply_pending_state(bool with_animations);
 
     PluginHandle plugin_handle_;
     std::shared_ptr<WindowController> window_controller;
