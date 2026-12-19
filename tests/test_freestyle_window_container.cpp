@@ -220,6 +220,27 @@ TEST_F(FreestyleWindowContainerTest, DragStartOnFullscreenWindowRestoresItWithou
     EXPECT_TRUE(container_with_border->drag_start());
 }
 
+TEST_F(FreestyleWindowContainerTest, ExitFullscreenDoesNothingWhenNotFullscreen)
+{
+    ON_CALL(*window_controller, get_state(window))
+        .WillByDefault(Return(mir_window_state_restored));
+    EXPECT_CALL(*window_controller, change_state(window, _)).Times(0);
+    EXPECT_FALSE(container_with_border->exit_fullscreen(false));
+}
+
+TEST_F(FreestyleWindowContainerTest, ExitFullscreenWithAnimationsAnimatesRestore)
+{
+    ON_CALL(*window_controller, get_state(window))
+        .WillByDefault(Return(mir_window_state_restored));
+    container_with_border->toggle_fullscreen();
+
+    ON_CALL(*window_controller, get_state(window))
+        .WillByDefault(Return(mir_window_state_fullscreen));
+    EXPECT_CALL(*window_controller, change_state(window, mir_window_state_restored)).Times(1);
+    EXPECT_CALL(*window_controller, set_rectangle(window, _, _, true)).Times(1);
+    EXPECT_TRUE(container_with_border->exit_fullscreen(true));
+}
+
 TEST_F(FreestyleWindowContainerTest, DragStartOnRestoredWindowDoesNotChangeState)
 {
     ON_CALL(*window_controller, get_state(window))

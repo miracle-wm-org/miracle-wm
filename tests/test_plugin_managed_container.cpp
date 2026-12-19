@@ -196,6 +196,36 @@ TEST_F(PluginManagedContainerTest, ToggleFullscreenRestoresAreaWhenLeavingFullsc
     container_resizable_and_movable->toggle_fullscreen();
 }
 
+// ---- exit_fullscreen ----
+
+TEST_F(PluginManagedContainerTest, ExitFullscreenDoesNothingWhenNotFullscreen)
+{
+    ON_CALL(*window_controller, get_state(window))
+        .WillByDefault(Return(mir_window_state_restored));
+    EXPECT_CALL(*window_controller, change_state(window, _)).Times(0);
+    EXPECT_FALSE(container_resizable_and_movable->exit_fullscreen(false));
+}
+
+TEST_F(PluginManagedContainerTest, ExitFullscreenRestoresSavedAreaWithoutAnimation)
+{
+    // Go fullscreen first so that the pre-fullscreen area is saved
+    ON_CALL(*window_controller, get_state(window))
+        .WillByDefault(Return(mir_window_state_restored));
+    container_resizable_and_movable->toggle_fullscreen();
+
+    ON_CALL(*window_controller, get_state(window))
+        .WillByDefault(Return(mir_window_state_fullscreen));
+    EXPECT_CALL(*window_controller, change_state(window, mir_window_state_restored)).Times(1);
+    EXPECT_CALL(*window_controller, set_rectangle(window, _, Truly([](geom::Rectangle const& r)
+    {
+        return r.top_left == geom::Point { 100, 200 }
+        && r.size == geom::Size { 400, 300 };
+    }),
+                                        false))
+        .Times(1);
+    EXPECT_TRUE(container_resizable_and_movable->exit_fullscreen(false));
+}
+
 // ---- handle_modify ----
 
 TEST_F(PluginManagedContainerTest, HandleModifyBlocksFullscreenWhenNotResizable)

@@ -60,6 +60,7 @@ public:
     bool resize(Direction direction, int pixels) override;
     bool set_size(std::optional<int> const& width, std::optional<int> const& height) override;
     bool toggle_fullscreen() override;
+    bool exit_fullscreen(bool with_animations) override;
     void request_horizontal_layout() override;
     void request_vertical_layout() override;
     void toggle_layout(bool cycle_thru_all) override;
@@ -103,6 +104,7 @@ public:
 
 private:
     void restore_from_maximize();
+    void apply_pending_state(bool with_animations);
 
     std::shared_ptr<WindowController> window_controller;
     std::shared_ptr<CompositorState> compositor_state;

@@ -622,13 +622,46 @@ TEST_F(PointerResizeTest, ContainerIsNotResizable_PressIsNotConsumed)
     EXPECT_EQ(state->mode(), WindowManagerMode::normal);
 }
 
-TEST_F(PointerResizeTest, ContainerIsFullscreen_PressIsNotConsumed)
+TEST_F(PointerResizeTest, ContainerCannotLeaveFullscreen_PressIsNotConsumed)
 {
     auto container = make_floating_under_pointer();
     ON_CALL(*container, is_fullscreen()).WillByDefault(Return(true));
+    ON_CALL(*container, exit_fullscreen(_)).WillByDefault(Return(false));
 
     EXPECT_FALSE(press(450.f, 450.f));
     EXPECT_EQ(state->mode(), WindowManagerMode::normal);
+}
+
+TEST_F(PointerResizeTest, ContainerIsFullscreen_LeavesFullscreenAndResizesFromRestoredArea)
+{
+    auto container = make_floating_under_pointer();
+
+    // Fullscreen until exit_fullscreen is called, then back at its restored area.
+    bool fullscreen = true;
+    geom::Rectangle const fullscreen_area {
+        { 0,    0    },
+        { 1920, 1080 }
+    };
+    ON_CALL(*container, is_fullscreen()).WillByDefault([&]
+    { return fullscreen; });
+    ON_CALL(*container, get_logical_area())
+        .WillByDefault([&]
+    { return fullscreen ? fullscreen_area : default_area; });
+    EXPECT_CALL(*container, exit_fullscreen(false)).WillOnce([&](bool)
+    {
+        fullscreen = false;
+        return true;
+    });
+
+    // Grabbed 3/4 of the way across the fullscreen window, so the restored 400x300
+    // window is placed with the cursor 3/4 of the way across it.
+    EXPECT_CALL(*container, move_to(1140, 585, false)).Times(1);
+    ASSERT_TRUE(press(1440.f, 810.f));
+    EXPECT_EQ(state->mode(), WindowManagerMode::resizing);
+
+    // The south-east corner is nearest to the cursor on the restored window.
+    EXPECT_CALL(*container, set_logical_area(area_is(1140, 585, 410, 310), false)).Times(1);
+    EXPECT_TRUE(move_to(1450.f, 820.f));
 }
 
 TEST_F(PointerResizeTest, NotInNormalMode_PressIsNotConsumed)

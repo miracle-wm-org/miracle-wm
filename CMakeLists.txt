@@ -189,6 +189,7 @@ add_library(miracle-wm-implementation STATIC
         src/output_factory.cpp
         src/move_service.cpp
         src/resize_service.cpp
+        src/pointer_grab.cpp
         src/forwarding_surface.cpp
         src/dying_surface_manager.cpp
         src/render/shader_2d.cpp

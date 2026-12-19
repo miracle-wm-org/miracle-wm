@@ -19,6 +19,7 @@ along with this program.  If not, see <http://www.gnu.org/licenses/>.
 
 #include "abstract_output.h"
 #include "parent_container.h"
+#include "pointer_grab.h"
 #include "window_container.h"
 
 namespace miracle
@@ -67,16 +68,16 @@ void ResizeService::cancel()
         stop();
 }
 
-void ResizeService::begin(std::shared_ptr<WindowContainer> const& container, MirResizeEdge edge, float x, float y)
+void ResizeService::begin(
+    std::shared_ptr<WindowContainer> const& container, geom::Rectangle const& area, MirResizeEdge edge, float x, float y)
 {
     is_resizing = true;
     resizing_container = container;
     resize_edge = edge;
     last_x = x;
     last_y = y;
-    auto const rect = container->get_logical_area();
-    resize_top_left = rect.top_left;
-    resize_size = rect.size;
+    resize_top_left = area.top_left;
+    resize_size = area.size;
     command_controller->set_mode(WindowManagerMode::resizing);
 }
 
@@ -108,12 +109,18 @@ bool ResizeService::try_begin_from_pointer(
         return false;
 
     auto const container = output->intersect(x, y);
-    if (!container || !container->is_resizable() || container->is_fullscreen())
+    if (!container || !container->is_resizable())
+        return false;
+
+    // A fullscreen container leaves fullscreen when it is grabbed. Tiled containers
+    // are left fullscreen, and so cannot be resized.
+    auto const area = pointer_grab::begin(container, x, y);
+    if (container->is_fullscreen())
         return false;
 
     // Unlike a move, the container does not need to be focused beforehand.
     command_controller->select_container(container);
-    begin(container, nearest_corner(container->get_logical_area(), x, y), x, y);
+    begin(container, area, nearest_corner(area, x, y), x, y);
     held_button = button;
     return true;
 }
@@ -236,7 +243,7 @@ void ResizeService::handle_request_resize(std::shared_ptr<WindowContainer> const
 {
     std::lock_guard lock { mutex_ };
     if (action == mir_pointer_action_button_down && !is_resizing)
-        begin(container, edge, x, y);
+        begin(container, container->get_logical_area(), edge, x, y);
 }
 
 } // namespace miracle

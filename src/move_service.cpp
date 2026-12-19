@@ -22,6 +22,7 @@ along with this program.  If not, see <http://www.gnu.org/licenses/>.
 #include "compositor_state.h"
 #include "config.h"
 #include "output_manager.h"
+#include "pointer_grab.h"
 #include "window_container.h"
 #include <mir/log.h>
 
@@ -156,13 +157,15 @@ bool MoveService::handle_pointer_event(
         if (!intersected->is_movable())
             return false;
 
+        auto const area = pointer_grab::begin(intersected, x, y);
+
         moving = intersected;
         command_controller->set_mode(WindowManagerMode::moving);
         command_controller->select_container(intersected);
         cursor_x = x;
         cursor_y = y;
-        start_x = intersected->get_logical_area().top_left.x.as_int();
-        start_y = intersected->get_logical_area().top_left.y.as_int();
+        start_x = area.top_left.x.as_int();
+        start_y = area.top_left.y.as_int();
         return true;
     }
 

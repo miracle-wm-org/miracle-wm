@@ -64,6 +64,11 @@ public:
 
     virtual bool resize(Direction direction, int pixels) = 0;
     virtual bool toggle_fullscreen() = 0;
+    /// Takes this container out of fullscreen, if it is fullscreen.
+    /// @param with_animations false when the container is about to be grabbed by the
+    ///        pointer, so that a restore animation does not fight the pointer.
+    /// @returns true if the container left fullscreen
+    virtual bool exit_fullscreen(bool with_animations);
     virtual bool select_next(Direction direction) = 0;
     virtual bool move(Direction direction) = 0;
     virtual bool move_by(Direction direction, int pixels) = 0;

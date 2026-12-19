@@ -92,6 +92,11 @@ std::weak_ptr<ParentContainer> FreestyleWindowContainer::get_parent() const
 
 void FreestyleWindowContainer::commit_changes()
 {
+    apply_pending_state(true);
+}
+
+void FreestyleWindowContainer::apply_pending_state(bool with_animations)
+{
     auto const w = window_;
 
     if (!next_state_)
@@ -128,7 +133,7 @@ void FreestyleWindowContainer::commit_changes()
 
     if (restoring && saved_area)
     {
-        window_controller->set_rectangle(w, get_visible_area(), saved_area.value(), !is_dragging_);
+        window_controller->set_rectangle(w, get_visible_area(), saved_area.value(), with_animations);
         pre_fullscreen_area_.reset();
     }
 
@@ -255,6 +260,17 @@ bool FreestyleWindowContainer::set_size(std::optional<int> const& width, std::op
         height.value_or(area.size.height.as_int())
     };
     set_logical_area(area, true);
+    return true;
+}
+
+bool FreestyleWindowContainer::exit_fullscreen(bool with_animations)
+{
+    if (!is_fullscreen())
+        return false;
+
+    next_state_ = mir_window_state_restored;
+    next_depth_layer_ = mir_depth_layer_always_on_top;
+    apply_pending_state(with_animations);
     return true;
 }
 
@@ -443,8 +459,8 @@ bool FreestyleWindowContainer::drag_start()
         restore_from_maximize();
     is_dragging_ = true;
 
-    if (is_fullscreen())
-        toggle_fullscreen();
+    // Restore without animation so that the restore does not fight drag().
+    exit_fullscreen(false);
 
     constrain();
     return true;
