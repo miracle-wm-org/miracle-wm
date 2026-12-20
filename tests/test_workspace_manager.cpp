@@ -20,6 +20,7 @@ along with this program.  If not, see <http://www.gnu.org/licenses/>.
 #include "mock_output_factory.h"
 #include "mock_workspace.h"
 #include "output_manager.h"
+#include "stub_output_reassignment_scheduler.h"
 #include "workspace_manager.h"
 #include "workspace_observer.h"
 
@@ -54,7 +55,7 @@ public:
     WorkspaceManagerTest() :
         workspace_registry(std::make_shared<WorkspaceObserverRegistrar>()),
         config(std::make_shared<NiceMock<test::MockConfig>>()),
-        output_manager(std::make_shared<OutputManager>(create_output_factory(outputs_to_create))),
+        output_manager(std::make_shared<OutputManager>(create_output_factory(outputs_to_create), std::make_unique<test::StubOutputReassignmentScheduler>())),
         workspace_manager(workspace_registry, config, output_manager)
     {
         setup_output(output, 1, workspaces, active_workspace);

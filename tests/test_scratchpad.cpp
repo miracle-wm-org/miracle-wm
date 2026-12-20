@@ -22,6 +22,7 @@ along with this program.  If not, see <http://www.gnu.org/licenses/>.
 #include "mock_window_controller.h"
 #include "output_manager.h"
 #include "scratchpad.h"
+#include "stub_output_reassignment_scheduler.h"
 #include "workspace_manager.h"
 #include "workspace_observer.h"
 #include <gtest/gtest.h>
@@ -37,7 +38,7 @@ TEST_F(ScratchpadTest, CanAddLeafContainerToScratchpad)
 {
     auto window_controller = std::make_shared<test::MockWindowController>();
     auto output_factory = std::make_unique<test::MockOutputFactory>();
-    auto output_manager = std::make_shared<OutputManager>(std::move(output_factory));
+    auto output_manager = std::make_shared<OutputManager>(std::move(output_factory), std::make_unique<test::StubOutputReassignmentScheduler>());
     std::shared_ptr<AbstractWorkspace> workspace;
     Scratchpad scratchpad(window_controller, output_manager);
 
@@ -70,7 +71,7 @@ TEST_F(ScratchpadTest, CanShowContainer)
         .WillRepeatedly(::testing::Return(empty_workspaces));
     EXPECT_CALL(*output, id())
         .WillRepeatedly(::testing::Return(1));
-    auto output_manager = std::make_shared<OutputManager>(std::move(output_factory));
+    auto output_manager = std::make_shared<OutputManager>(std::move(output_factory), std::make_unique<test::StubOutputReassignmentScheduler>());
     auto workspace_registry = std::make_shared<WorkspaceObserverRegistrar>();
     auto config = std::make_shared<testing::NiceMock<test::MockConfig>>();
     auto workspace_manager = std::make_shared<WorkspaceManager>(workspace_registry, config, output_manager);

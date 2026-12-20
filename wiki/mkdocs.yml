@@ -68,6 +68,7 @@ nav:
     - configuration/drag_and_drop.md
     - configuration/pointer_resize.md
     - configuration/output_filter.md
+    - configuration/output_disconnect_grace_period.md
     - configuration/blur.md
     - configuration/cursor.md
     - configuration/wm_clients.md

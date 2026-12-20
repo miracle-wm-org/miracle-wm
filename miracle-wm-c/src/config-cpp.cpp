@@ -1361,6 +1361,22 @@ void read_workspace_back_and_forth(YAML::Node const& node, ParsingContext& conte
         context.result.config.workspace_back_and_forth = workspace_back_and_forth;
 }
 
+void read_output_disconnect_grace_period(YAML::Node const& node, ParsingContext& context)
+{
+    int grace_period;
+    if (!try_parse_value(node, grace_period, context))
+        return;
+
+    if (grace_period < 0)
+    {
+        context.builder << "output_disconnect_grace_period_milliseconds must be non-negative: " << grace_period;
+        create_error(node, context);
+        return;
+    }
+
+    context.result.config.output_disconnect_grace_period_milliseconds = grace_period;
+}
+
 void read_background_color(YAML::Node const& node, ParsingContext& context)
 {
     glm::vec3 background_color;
@@ -1443,6 +1459,8 @@ miracle::ConfigLoadResult miracle::load_config(std::string const& path)
             read_workspace_back_and_forth(config["workspace_back_and_forth"], context);
         if (config["background_color"])
             read_background_color(config["background_color"], context);
+        if (config["output_disconnect_grace_period_milliseconds"])
+            read_output_disconnect_grace_period(config["output_disconnect_grace_period_milliseconds"], context);
         if (config["wm_clients"])
             read_wm_clients(config["wm_clients"], context);
     }
@@ -1546,6 +1564,8 @@ miracle::PluginConfigLoadResult miracle::load_plugin_config_from_string(std::str
             read_workspace_back_and_forth(config["workspace_back_and_forth"], context);
         if (config["background_color"])
             read_background_color(config["background_color"], context);
+        if (config["output_disconnect_grace_period_milliseconds"])
+            read_output_disconnect_grace_period(config["output_disconnect_grace_period_milliseconds"], context);
     }
     catch (YAML::Exception const& e)
     {
@@ -1610,6 +1630,7 @@ miracle::PluginConfigLoadResult miracle::load_plugin_config_from_string(std::str
     plugin_config.blur = src.blur;
     plugin_config.workspace_back_and_forth = src.workspace_back_and_forth;
     plugin_config.background_color = src.background_color;
+    plugin_config.output_disconnect_grace_period_milliseconds = src.output_disconnect_grace_period_milliseconds;
 
     return { plugin_config, context.result.errors };
 }
@@ -2073,6 +2094,12 @@ miracle::ConfigSaveResult miracle::save_config(std::string const& path, ConfigDa
         out << YAML::Key << "background_color" << YAML::Value << std::string(buffer);
     }
 
+    if (!config.output_disconnect_grace_period_milliseconds.is_default_value)
+    {
+        out << YAML::Key << "output_disconnect_grace_period_milliseconds" << YAML::Value
+            << config.output_disconnect_grace_period_milliseconds;
+    }
+
     // Closing line
     out << YAML::EndMap;
 
@@ -2252,6 +2279,9 @@ static miracle::ConfigData merge_config_fields(miracle::ConfigData& base, Other&
     result.blur = other.blur.is_set() ? other.blur : base.blur;
     result.workspace_back_and_forth = other.workspace_back_and_forth.is_set() ? other.workspace_back_and_forth : base.workspace_back_and_forth;
     result.background_color = other.background_color.is_set() ? other.background_color : base.background_color;
+    result.output_disconnect_grace_period_milliseconds = other.output_disconnect_grace_period_milliseconds.is_set()
+        ? other.output_disconnect_grace_period_milliseconds
+        : base.output_disconnect_grace_period_milliseconds;
     return result;
 }
 

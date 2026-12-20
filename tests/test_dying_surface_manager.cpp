@@ -30,6 +30,7 @@ along with this program.  If not, see <http://www.gnu.org/licenses/>.
 #include "mock_window_controller.h"
 #include "output_manager.h"
 #include "plugin_bridge.h"
+#include "stub_output_reassignment_scheduler.h"
 #include <miral/window_info.h>
 
 #include "gmock/gmock.h"
@@ -47,7 +48,7 @@ public:
         config(std::make_shared<test::MockConfig>()),
         animator(std::make_shared<Animator>()),
         window_controller(std::make_shared<test::MockWindowController>()),
-        output_manager(std::make_shared<OutputManager>(std::unique_ptr<test::MockOutputFactory>(output_factory))),
+        output_manager(std::make_shared<OutputManager>(std::unique_ptr<test::MockOutputFactory>(output_factory), std::make_unique<test::StubOutputReassignmentScheduler>())),
         dying_surface_manager(
             surface_stack,
             compositor_state,

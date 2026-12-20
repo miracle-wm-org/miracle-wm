@@ -554,6 +554,12 @@ glm::vec3 FilesystemConfiguration::background_color() const
     return options.background_color;
 }
 
+std::chrono::milliseconds FilesystemConfiguration::output_disconnect_grace_period() const
+{
+    std::lock_guard lock(mutex);
+    return std::chrono::milliseconds(options.output_disconnect_grace_period_milliseconds);
+}
+
 MagnifierConfiguration FilesystemConfiguration::magnifier() const
 {
     std::lock_guard lock(mutex);

@@ -27,6 +27,7 @@ along with this program.  If not, see <http://www.gnu.org/licenses/>.
 #include "scratchpad.h"
 #include "stub_configuration.h"
 #include "stub_container.h"
+#include "stub_output_reassignment_scheduler.h"
 #include "stub_window_controller.h"
 #include "workspace_manager.h"
 #include "workspace_observer.h"
@@ -47,7 +48,7 @@ class MoveServiceTest : public testing::Test
 
 public:
     MoveServiceTest() :
-        output_manager(std::make_shared<OutputManager>(std::unique_ptr<test::MockOutputFactory>(output_factory))),
+        output_manager(std::make_shared<OutputManager>(std::unique_ptr<test::MockOutputFactory>(output_factory), std::make_unique<test::StubOutputReassignmentScheduler>())),
         config(std::make_shared<test::MockConfig>()),
         window_controller(std::make_shared<StubWindowController>(data)),
         workspace_manager(std::make_shared<WorkspaceManager>(workspace_registry, config, output_manager)),

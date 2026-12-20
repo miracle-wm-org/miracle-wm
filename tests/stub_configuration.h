@@ -215,6 +215,11 @@ namespace test
             return {};
         }
 
+        std::chrono::milliseconds output_disconnect_grace_period() const override
+        {
+            return std::chrono::milliseconds(0);
+        }
+
     private:
         miracle::BorderConfig border_config;
         std::array<AnimationDefinition, static_cast<int>(AnimateableEvent::max)> animations;

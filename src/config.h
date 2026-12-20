@@ -23,6 +23,7 @@ along with this program.  If not, see <http://www.gnu.org/licenses/>.
 #include <miracle/cpp/config-cpp.h>
 #include <miral/version.h>
 
+#include <chrono>
 #include <cstdint>
 #include <functional>
 #include <memory>
@@ -117,6 +118,9 @@ public:
     [[nodiscard]] virtual bool get_workspace_back_and_forth() const = 0;
     /// The fully opaque color that the compositor clears the screen to.
     [[nodiscard]] virtual glm::vec3 background_color() const = 0;
+    /// How long the workspaces of a disconnected output wait for that output to
+    /// reconnect before they are moved onto another output.
+    [[nodiscard]] virtual std::chrono::milliseconds output_disconnect_grace_period() const = 0;
 
     /// Register a hook that is called during reload() to allow plugins to
     /// override configuration values. The hook is called after the file config
@@ -177,6 +181,7 @@ public:
     [[nodiscard]] TouchpadConfiguration touchpad() const override;
     [[nodiscard]] bool get_workspace_back_and_forth() const override;
     [[nodiscard]] glm::vec3 background_color() const override;
+    [[nodiscard]] std::chrono::milliseconds output_disconnect_grace_period() const override;
     void set_plugin_configure_hook(std::function<PluginConfigData()>&& hook) override;
 
 private:

@@ -1533,6 +1533,20 @@ extern "C"
     /// \param color the new background color
     void miracle_config_set_background_color(miracle_config_data_t* config, miracle_color_rgb_t color);
 
+    /// Retrieve how long, in milliseconds, the workspaces of a disconnected output
+    /// wait for that output to reconnect before they are moved to another output.
+    ///
+    /// \param config the config
+    /// \returns the grace period in milliseconds
+    int miracle_config_get_output_disconnect_grace_period_milliseconds(const miracle_config_data_t* config);
+
+    /// Modify how long, in milliseconds, the workspaces of a disconnected output
+    /// wait for that output to reconnect before they are moved to another output.
+    ///
+    /// \param config the config
+    /// \param milliseconds the grace period in milliseconds. 0 moves them immediately.
+    void miracle_config_set_output_disconnect_grace_period_milliseconds(miracle_config_data_t* config, int milliseconds);
+
 #ifdef __cplusplus
 }
 #endif

@@ -273,6 +273,10 @@ struct MIRACLE_WM_CONFIG_API ConfigData
     miracle::WithDefaultFlag<BlurConfiguration> blur;
     miracle::WithDefaultFlag<bool> workspace_back_and_forth = true;
 
+    /// How long, in milliseconds, the workspaces of a disconnected output wait
+    /// for that output to come back before they are moved to another output.
+    miracle::WithDefaultFlag<int> output_disconnect_grace_period_milliseconds = 3000;
+
     /// The color that the compositor clears the screen to. Always fully opaque.
     miracle::WithDefaultFlag<glm::vec3> background_color = glm::vec3(46.f / 255.f, 52.f / 255.f, 54.f / 255.f);
     miracle::WithDefaultFlag<std::vector<PluginConfiguration>> plugins;
@@ -323,6 +327,7 @@ struct MIRACLE_WM_CONFIG_API PluginConfigData
     miracle::WithDefaultFlag<BlurConfiguration> blur;
     miracle::WithDefaultFlag<bool> workspace_back_and_forth;
     miracle::WithDefaultFlag<glm::vec3> background_color;
+    miracle::WithDefaultFlag<int> output_disconnect_grace_period_milliseconds;
 };
 
 enum class ErrorLevel
