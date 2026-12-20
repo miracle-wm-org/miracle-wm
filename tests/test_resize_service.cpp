@@ -23,6 +23,7 @@ along with this program.  If not, see <http://www.gnu.org/licenses/>.
 #include "mock_output_factory.h"
 #include "output_manager.h"
 #include "resize_service.h"
+#include "stub_output_reassignment_scheduler.h"
 #include "workspace_manager.h"
 #include "workspace_observer.h"
 #include <gmock/gmock.h>
@@ -350,7 +351,7 @@ class PointerResizeTest : public ::testing::Test
 {
 public:
     PointerResizeTest() :
-        output_manager(std::make_shared<OutputManager>(std::unique_ptr<test::MockOutputFactory>(output_factory))),
+        output_manager(std::make_shared<OutputManager>(std::unique_ptr<test::MockOutputFactory>(output_factory), std::make_unique<test::StubOutputReassignmentScheduler>())),
         config(std::make_shared<NiceMock<test::MockConfig>>()),
         workspace_manager(std::make_shared<WorkspaceManager>(workspace_registry, config, output_manager)),
         command_controller(std::make_shared<NiceMock<test::MockCommandController>>()),
