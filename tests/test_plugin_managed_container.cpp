@@ -290,6 +290,21 @@ TEST_F(PluginManagedContainerTest, HandleModifyWhileHiddenDefersStateUntilShown)
     container_resizable_and_movable->show();
 }
 
+TEST_F(PluginManagedContainerTest, CommitWhileHiddenDoesNotTakeWindowOutOfFullscreen)
+{
+    ON_CALL(*window_controller, hide(window))
+        .WillByDefault(Return(RestoreResult { mir_window_state_fullscreen }));
+    container_resizable_and_movable->hide();
+
+    // Mir requests the restored state when a client commits a buffer while hidden.
+    miral::WindowSpecification spec;
+    spec.state() = mir_window_state_restored;
+    container_resizable_and_movable->handle_modify(spec, true);
+
+    EXPECT_CALL(*window_controller, show(window, Field(&RestoreResult::state, mir_window_state_fullscreen))).Times(1);
+    container_resizable_and_movable->show();
+}
+
 // ---- to_json ----
 
 TEST_F(PluginManagedContainerTest, ToJsonHasCorrectTypeForWaybarCompatibility)

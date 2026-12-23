@@ -279,6 +279,21 @@ TEST_F(FreestyleWindowContainerTest, HandleModifyWhileHiddenDefersStateUntilShow
     container_with_border->show();
 }
 
+TEST_F(FreestyleWindowContainerTest, CommitWhileHiddenDoesNotTakeWindowOutOfFullscreen)
+{
+    ON_CALL(*window_controller, hide(window))
+        .WillByDefault(Return(RestoreResult { mir_window_state_fullscreen }));
+    container_with_border->hide();
+
+    // Mir requests the restored state when a client commits a buffer while hidden.
+    miral::WindowSpecification spec;
+    spec.state() = mir_window_state_restored;
+    container_with_border->handle_modify(spec, true);
+
+    EXPECT_CALL(*window_controller, show(window, Field(&RestoreResult::state, mir_window_state_fullscreen))).Times(1);
+    container_with_border->show();
+}
+
 // ---- workspace ----
 
 TEST_F(FreestyleWindowContainerTest, GetWorkspaceReturnsConstructedWorkspace)

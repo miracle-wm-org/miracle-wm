@@ -230,6 +230,36 @@ TEST_F(LeafContainerTest, HandleModifyWhileHiddenDefersStateUntilShown)
     leaf_container->show();
 }
 
+TEST_F(LeafContainerTest, CommitWhileHiddenDoesNotTakeWindowOutOfFullscreen)
+{
+    ON_CALL(*window_controller, hide(window))
+        .WillByDefault(testing::Return(RestoreResult { mir_window_state_fullscreen }));
+    leaf_container->hide();
+
+    // Mir requests the restored state when a client commits a buffer while hidden.
+    miral::WindowSpecification spec;
+    spec.state() = mir_window_state_restored;
+    leaf_container->handle_modify(spec, true);
+
+    EXPECT_CALL(*window_controller, show(window, testing::Field(&RestoreResult::state, mir_window_state_fullscreen))).Times(1);
+    leaf_container->show();
+}
+
+TEST_F(LeafContainerTest, ClientStateChangeWhileHiddenTakesWindowOutOfFullscreen)
+{
+    ON_CALL(*window_controller, hide(window))
+        .WillByDefault(testing::Return(RestoreResult { mir_window_state_fullscreen }));
+    leaf_container->hide();
+
+    // A client that leaves fullscreen while hidden is still reported as hidden by Mir.
+    miral::WindowSpecification spec;
+    spec.state() = mir_window_state_hidden;
+    leaf_container->handle_modify(spec, true);
+
+    EXPECT_CALL(*window_controller, show(window, testing::Field(&RestoreResult::state, mir_window_state_restored))).Times(1);
+    leaf_container->show();
+}
+
 TEST_F(LeafContainerTest, HandleModifyWhileHiddenSanitizesMaximizeToRestored)
 {
     miral::WindowSpecification spec;

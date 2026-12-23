@@ -200,10 +200,7 @@ void PluginManagedContainer::handle_modify(miral::WindowSpecification const& spe
             // This container's workspace is not being rendered. Defer the state change
             // until the container is shown again (via restore_result) so the workspace
             // stays hidden; non-state modifications below are still applied immediately.
-            if (restore_result_)
-                restore_result_->state = resolved_state;
-            else
-                restore_result_ = RestoreResult { resolved_state };
+            window_helpers::defer_state(restore_result_, new_state, resolved_state);
         }
         else
         {

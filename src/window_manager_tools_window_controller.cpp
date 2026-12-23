@@ -365,6 +365,9 @@ RestoreResult WindowManagerToolsWindowController::hide(miral::Window const& wind
     RestoreResult result {
         .state = get_state(window)
     };
+    if (result.state != mir_window_state_restored && result.state != mir_window_state_hidden)
+        result.restore_rect = tools.info_for(window).restore_rect();
+
     move_to_offscreen_workspace(window);
     change_state(window, mir_window_state_hidden);
     return result;
@@ -376,6 +379,19 @@ void WindowManagerToolsWindowController::show(miral::Window const& window, Resto
     auto const restore_state = result.state == mir_window_state_hidden
         ? mir_window_state_restored
         : result.state;
+
+    // Mir takes the restore area of a hidden window to be wherever that window
+    // currently is. For a window that was fullscreen when it was hidden, that is
+    // the whole output, so leaving fullscreen later on would go nowhere. Putting
+    // the window back in its restore area while it is still hidden avoids this.
+    if (result.restore_rect && restore_state != mir_window_state_restored)
+    {
+        miral::WindowSpecification spec;
+        spec.top_left() = result.restore_rect->top_left;
+        spec.size() = result.restore_rect->size;
+        tools.modify_window(window, spec);
+    }
+
     change_state(window, restore_state);
 }
 
