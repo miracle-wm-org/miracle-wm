@@ -52,6 +52,12 @@ miral::WindowSpecification miracle::window_helpers::copy_from(miral::WindowInfo 
 void miracle::window_helpers::defer_state(
     std::optional<RestoreResult>& pending, MirWindowState requested, MirWindowState resolved)
 {
+    /// Mir requests [mir_window_state_restored] whenever a client commits a buffer to
+    /// a hidden surface, as it takes the commit to mean that the client wants to be
+    /// mapped. That says nothing about the state that the window should be shown in, so
+    /// it does not replace the state that the window was hidden with. A client that
+    /// changes its own state while it is hidden is never reported as restored, because
+    /// Mir reports the state of a hidden surface as [mir_window_state_hidden].
     if (!pending)
         pending = RestoreResult { resolved };
     else if (requested != mir_window_state_restored)
