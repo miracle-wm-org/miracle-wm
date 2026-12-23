@@ -22,6 +22,7 @@ along with this program.  If not, see <http://www.gnu.org/licenses/>.
 #include <mir/graphics/display_configuration.h>
 #include <mir/test/doubles/stub_display_configuration.h>
 #include <mir_toolkit/common.h>
+#include <sstream>
 
 using namespace miracle;
 namespace mg = mir::graphics;
@@ -47,6 +48,28 @@ mtd::StubDisplayConfigurationOutput make_output(int id, std::string const& name,
         { mir_pixel_format_abgr_8888 });
     output.name = name;
     return output;
+}
+
+/// Runs [strategy] over [conf] in the same way that miral::OutputConfiguration does.
+void apply(DisplayConfigStrategy& strategy, mtd::StubDisplayConfig& conf)
+{
+    std::vector<mg::UserDisplayConfigurationOutput> outputs;
+    conf.for_each_output([&](mg::UserDisplayConfigurationOutput& output)
+    {
+        outputs.emplace_back(output);
+    });
+    strategy.apply_configuration(outputs);
+}
+
+/// Tells [strategy] that [conf] has been applied, in the same way that miral::OutputConfiguration does.
+void confirm(DisplayConfigStrategy& strategy, mtd::StubDisplayConfig const& conf)
+{
+    std::vector<mg::DisplayConfigurationOutput> outputs;
+    conf.for_each_output([&](mg::DisplayConfigurationOutput const& output)
+    {
+        outputs.push_back(output);
+    });
+    strategy.confirm_configuration(outputs);
 }
 }
 
@@ -76,11 +99,11 @@ TEST_F(DisplayConfigTest, UnconfiguredMonitorIsEnabled)
         "    group_id: 0\n"
         "    orientation: normal\n");
 
-    DisplayConfig config(config_path);
+    DisplayConfigStrategy config(config_path);
     mtd::StubDisplayConfig display_conf({ make_output(1, "HDMI-1", 1920, 1080),
         make_output(2, "HDMI-2", 1920, 1080) });
 
-    config.apply_to_config(display_conf);
+    apply(config, display_conf);
 
     EXPECT_TRUE(display_conf.outputs[1].used);
     EXPECT_EQ(display_conf.outputs[1].power_mode, mir_power_mode_on);
@@ -104,11 +127,11 @@ TEST_F(DisplayConfigTest, UnconfiguredMonitorPlacedAfterConfigured)
         "    group_id: 0\n"
         "    orientation: normal\n");
 
-    DisplayConfig config(config_path);
+    DisplayConfigStrategy config(config_path);
     mtd::StubDisplayConfig display_conf({ make_output(1, "HDMI-1", 1920, 1080),
         make_output(2, "HDMI-2", 1920, 1080) });
 
-    config.apply_to_config(display_conf);
+    apply(config, display_conf);
 
     EXPECT_EQ(display_conf.outputs[1].top_left.x.as_int(), 1920);
     EXPECT_EQ(display_conf.outputs[1].top_left.y.as_int(), 0);
@@ -132,14 +155,14 @@ TEST_F(DisplayConfigTest, MultipleUnconfiguredMonitorsPlacedSequentially)
         "    group_id: 0\n"
         "    orientation: normal\n");
 
-    DisplayConfig config(config_path);
+    DisplayConfigStrategy config(config_path);
     mtd::StubDisplayConfig display_conf({
         make_output(1, "HDMI-1", 1920, 1080),
         make_output(2, "HDMI-2", 1920, 1080),
         make_output(3, "HDMI-3", 1920, 1080),
     });
 
-    config.apply_to_config(display_conf);
+    apply(config, display_conf);
 
     EXPECT_EQ(display_conf.outputs[1].top_left.x.as_int(), 1920);
     EXPECT_EQ(display_conf.outputs[2].top_left.x.as_int(), 3840);
@@ -163,11 +186,11 @@ TEST_F(DisplayConfigTest, ConfiguredMonitorPositionUnaffected)
         "    group_id: 0\n"
         "    orientation: normal\n");
 
-    DisplayConfig config(config_path);
+    DisplayConfigStrategy config(config_path);
     mtd::StubDisplayConfig display_conf({ make_output(1, "HDMI-1", 1920, 1080),
         make_output(2, "HDMI-2", 1920, 1080) });
 
-    config.apply_to_config(display_conf);
+    apply(config, display_conf);
 
     EXPECT_TRUE(display_conf.outputs[0].used);
     EXPECT_EQ(display_conf.outputs[0].top_left.x.as_int(), 0);
@@ -202,11 +225,11 @@ TEST_F(DisplayConfigTest, DisabledMonitorIsTurnedOff)
         "    group_id: 0\n"
         "    orientation: normal\n");
 
-    DisplayConfig config(config_path);
+    DisplayConfigStrategy config(config_path);
     mtd::StubDisplayConfig display_conf({ make_output(1, "HDMI-1", 1920, 1080),
         make_output(2, "HDMI-2", 1920, 1080) });
 
-    config.apply_to_config(display_conf);
+    apply(config, display_conf);
 
     EXPECT_TRUE(display_conf.outputs[0].used);
     EXPECT_EQ(display_conf.outputs[0].power_mode, mir_power_mode_on);
@@ -243,11 +266,11 @@ TEST_F(DisplayConfigTest, DisablingEveryMonitorIsRefused)
         "    group_id: 0\n"
         "    orientation: normal\n");
 
-    DisplayConfig config(config_path);
+    DisplayConfigStrategy config(config_path);
     mtd::StubDisplayConfig display_conf({ make_output(1, "HDMI-1", 1920, 1080),
         make_output(2, "HDMI-2", 1920, 1080) });
 
-    config.apply_to_config(display_conf);
+    apply(config, display_conf);
 
     EXPECT_TRUE(display_conf.outputs[0].used);
     EXPECT_EQ(display_conf.outputs[0].power_mode, mir_power_mode_on);
@@ -302,11 +325,11 @@ TEST_F(DisplayConfigTest, DisabledMonitorRemainsInTheConfigurationSnapshot)
 {
     write_display_yaml(one_enabled_one_disabled);
 
-    DisplayConfig config(config_path);
+    DisplayConfigStrategy config(config_path);
     mtd::StubDisplayConfig display_conf({ make_output(1, "HDMI-1", 1920, 1080),
         make_output(2, "HDMI-2", 1920, 1080) });
 
-    config.apply_to_config(display_conf);
+    apply(config, display_conf);
 
     auto const configuration = config.configuration();
     ASSERT_EQ(configuration.size(), 2);
@@ -323,18 +346,117 @@ TEST_F(DisplayConfigTest, ListenersAreNotifiedOfDisabledMonitors)
 {
     write_display_yaml(one_enabled_one_disabled);
 
-    DisplayConfig config(config_path);
+    DisplayConfigStrategy config(config_path);
     auto const listener = std::make_shared<RecordingListener>();
     config.register_listener(listener);
 
     mtd::StubDisplayConfig display_conf({ make_output(1, "HDMI-1", 1920, 1080),
         make_output(2, "HDMI-2", 1920, 1080) });
 
-    config.apply_to_config(display_conf);
+    apply(config, display_conf);
+    confirm(config, display_conf);
 
     EXPECT_GT(listener->count, 0);
     ASSERT_EQ(listener->last.size(), 2);
     EXPECT_TRUE(listener->last[0].used);
     EXPECT_FALSE(listener->last[1].used);
     EXPECT_TRUE(listener->last[1].connected);
+}
+
+// Listeners only hear about a configuration once Mir has confirmed that it was applied,
+// since a configuration that we produce might still be rejected.
+TEST_F(DisplayConfigTest, ListenersAreOnlyNotifiedOnConfirm)
+{
+    write_display_yaml(one_enabled_one_disabled);
+
+    DisplayConfigStrategy config(config_path);
+    auto const listener = std::make_shared<RecordingListener>();
+    config.register_listener(listener);
+    auto const count_after_register = listener->count;
+
+    mtd::StubDisplayConfig display_conf({ make_output(1, "HDMI-1", 1920, 1080),
+        make_output(2, "HDMI-2", 1920, 1080) });
+
+    apply(config, display_conf);
+    EXPECT_EQ(listener->count, count_after_register);
+
+    confirm(config, display_conf);
+    EXPECT_EQ(listener->count, count_after_register + 1);
+}
+
+// Without a configuration file, every connected output is laid out horizontally.
+TEST_F(DisplayConfigTest, MissingFileAppliesDefaultLayout)
+{
+    DisplayConfigStrategy config(config_path);
+    mtd::StubDisplayConfig display_conf({ make_output(1, "HDMI-1", 1920, 1080),
+        make_output(2, "HDMI-2", 2560, 1440) });
+
+    apply(config, display_conf);
+
+    EXPECT_TRUE(display_conf.outputs[0].used);
+    EXPECT_EQ(display_conf.outputs[0].top_left.x.as_int(), 0);
+    EXPECT_TRUE(display_conf.outputs[1].used);
+    EXPECT_EQ(display_conf.outputs[1].top_left.x.as_int(), 1920);
+}
+
+// When the configuration is first confirmed and there is no file, the default configuration
+// is written to file and adopted, so that later configurations are built from it.
+TEST_F(DisplayConfigTest, ConfirmWritesDefaultConfigurationWhenFileIsMissing)
+{
+    DisplayConfigStrategy config(config_path);
+    mtd::StubDisplayConfig display_conf({ make_output(1, "HDMI-1", 1920, 1080),
+        make_output(2, "HDMI-2", 1920, 1080) });
+
+    apply(config, display_conf);
+    confirm(config, display_conf);
+
+    ASSERT_TRUE(std::filesystem::exists(config_path));
+    auto const configs = config.configs();
+    ASSERT_EQ(configs.size(), 2);
+    EXPECT_EQ(configs[0].name, "HDMI-1");
+    EXPECT_TRUE(configs[0].primary);
+    EXPECT_EQ(configs[1].name, "HDMI-2");
+    EXPECT_FALSE(configs[1].primary);
+    EXPECT_EQ(configs[1].position->x.as_int(), 1920);
+
+    DisplayConfigStrategy reloaded(config_path);
+    EXPECT_EQ(reloaded.configs().size(), 2);
+}
+
+// An existing configuration file is never overwritten with the defaults.
+TEST_F(DisplayConfigTest, ConfirmDoesNotOverwriteExistingFile)
+{
+    write_display_yaml(one_enabled_one_disabled);
+
+    DisplayConfigStrategy config(config_path);
+    mtd::StubDisplayConfig display_conf({ make_output(1, "HDMI-1", 1920, 1080),
+        make_output(2, "HDMI-2", 1920, 1080) });
+
+    apply(config, display_conf);
+    confirm(config, display_conf);
+
+    std::ifstream file(config_path);
+    std::stringstream contents;
+    contents << file.rdbuf();
+    EXPECT_EQ(contents.str(), one_enabled_one_disabled);
+}
+
+// Our own writes to the file are recognized, so that the file watch does not reapply them.
+TEST_F(DisplayConfigTest, OwnWritesAreRecognized)
+{
+    write_display_yaml(one_enabled_one_disabled);
+
+    DisplayConfigStrategy config(config_path);
+    EXPECT_FALSE(config.is_own_write(one_enabled_one_disabled));
+
+    auto configs = config.configs();
+    configs[1].enabled = true;
+    config.set_configs(configs);
+    config.write();
+
+    std::ifstream file(config_path);
+    std::stringstream contents;
+    contents << file.rdbuf();
+    EXPECT_TRUE(config.is_own_write(contents.str()));
+    EXPECT_FALSE(config.is_own_write(one_enabled_one_disabled));
 }
