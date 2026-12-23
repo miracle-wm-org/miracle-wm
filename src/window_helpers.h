@@ -19,9 +19,11 @@ along with this program.  If not, see <http://www.gnu.org/licenses/>.
 #define MIRACLEWM_WINDOW_HELPERS_H
 
 #include "mir_version_manager.h"
+#include "window_controller.h"
 
 #include <miral/window_info.h>
 #include <miral/window_specification.h>
+#include <optional>
 
 namespace miracle
 {
@@ -31,6 +33,21 @@ namespace window_helpers
 
     /// Whether \p info describes a desktop background.
     bool is_background(miral::WindowInfo const& info);
+
+    /// Records a state that was requested for a hidden window in \p pending, so that
+    /// it is applied when the window is next shown.
+    ///
+    /// Mir requests [mir_window_state_restored] whenever a client commits a buffer to
+    /// a hidden surface, as it takes the commit to mean that the client wants to be
+    /// mapped. That says nothing about the state that the window should be shown in, so
+    /// it does not replace the state that the window was hidden with. A client that
+    /// changes its own state while it is hidden is never reported as restored, because
+    /// Mir reports the state of a hidden surface as [mir_window_state_hidden].
+    ///
+    /// \param pending the state that the window will be shown with, if it has one
+    /// \param requested the state as it was requested by Mir
+    /// \param resolved the state that the container is willing to honor for \p requested
+    void defer_state(std::optional<RestoreResult>& pending, MirWindowState requested, MirWindowState resolved);
 
     /// Unset (clear) a miral WindowSpecification optional field, supporting both the
     /// modern std::optional API (Mir >= 2.29) and the legacy mir::optional_value API.

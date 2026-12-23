@@ -49,6 +49,15 @@ miral::WindowSpecification miracle::window_helpers::copy_from(miral::WindowInfo 
     return spec;
 }
 
+void miracle::window_helpers::defer_state(
+    std::optional<RestoreResult>& pending, MirWindowState requested, MirWindowState resolved)
+{
+    if (!pending)
+        pending = RestoreResult { resolved };
+    else if (requested != mir_window_state_restored)
+        pending->state = resolved;
+}
+
 bool miracle::window_helpers::is_background(miral::WindowInfo const& info)
 {
     auto constexpr all_edges = static_cast<MirPlacementGravity>(

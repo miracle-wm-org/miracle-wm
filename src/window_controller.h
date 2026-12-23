@@ -34,6 +34,11 @@ class WindowContainer;
 struct RestoreResult
 {
     MirWindowState state;
+
+    /// The area that the window returns to when it leaves [state]. This is only
+    /// set when the window was hidden from a state that has such an area (e.g.
+    /// fullscreen).
+    std::optional<mir::geometry::Rectangle> restore_rect = std::nullopt;
 };
 
 /**

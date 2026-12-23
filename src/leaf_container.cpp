@@ -275,6 +275,8 @@ void LeafContainer::handle_modify(miral::WindowSpecification const& modification
     bool const was_fullscreen = cur_state == mir_window_state_fullscreen;
     if (mods.state())
     {
+        auto const requested_state = mods.state().value();
+
         // We will not respect any request for a maximized window. Only fullscreen is valid.
         switch (mods.state().value())
         {
@@ -294,10 +296,7 @@ void LeafContainer::handle_modify(miral::WindowSpecification const& modification
             // This container's workspace is not being rendered. Defer the state change
             // until the container is shown again (via restore_result) so the workspace
             // stays hidden; non-state modifications below are still applied immediately.
-            if (restore_result_)
-                restore_result_->state = mods.state().value();
-            else
-                restore_result_ = RestoreResult { mods.state().value() };
+            window_helpers::defer_state(restore_result_, requested_state, mods.state().value());
             window_helpers::reset_optional(mods.state());
         }
         else
