@@ -95,7 +95,14 @@ public:
         return std::dynamic_pointer_cast<WindowContainer>(get_container(window));
     }
 
-    void raise(miral::Window const&) override { }
+    void raise(miral::Window const& window) override
+    {
+        raised_windows.push_back(window);
+    }
+
+    /// Every window passed to [raise], in order, such that the last one is on top.
+    std::vector<miral::Window> raised_windows;
+
     void send_to_back(miral::Window const&) override { }
     void open(miral::Window const&) override { }
     void close(miral::Window const&) override { }

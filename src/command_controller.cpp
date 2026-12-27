@@ -655,6 +655,14 @@ bool CommandController::transfer_container_to_output(
     workspace_manager->request_focus(target->id());
     output->graft(container);
     select_container(container);
+
+    // We purposefully ignore container selection while a move is in progress, so we need
+    // to manually raise the window when we transfer it between outputs so that it appears
+    // on top of the other windows on that output.
+    if (auto const window = container->window())
+        window_controller->raise(window.value());
+
+    target->advise_focus_gained(container);
     return true;
 }
 

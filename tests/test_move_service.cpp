@@ -28,10 +28,12 @@ along with this program.  If not, see <http://www.gnu.org/licenses/>.
 #include "stub_configuration.h"
 #include "stub_container.h"
 #include "stub_output_reassignment_scheduler.h"
+#include "stub_surface.h"
 #include "stub_window_controller.h"
 #include "workspace_manager.h"
 #include "workspace_observer.h"
 #include <deque>
+#include <gmock/gmock.h>
 #include <gtest/gtest.h>
 #include <mutex>
 
@@ -427,6 +429,32 @@ public:
             *state, x, y, mir_pointer_action_button_up, mir_input_event_modifier_meta, 0);
     }
 
+    miral::Window create_window()
+    {
+        // [miral::Window] only holds its surface weakly.
+        auto const& surface = surfaces.emplace_back(std::make_shared<test::StubSurface>());
+        return miral::Window { nullptr, surface };
+    }
+
+    miral::Window give_window(test::MockContainer& to)
+    {
+        auto const window = create_window();
+        ON_CALL(to, window()).WillByDefault(::testing::Return(window));
+        return window;
+    }
+
+    /// Makes the workspace on [on] raise a window of its own when it is asked to select
+    /// one, as a workspace that already has a window on it does. Returns that window.
+    miral::Window raise_when_selected(TestOutput const& on)
+    {
+        auto const window = create_window();
+        ON_CALL(*on.workspace, select_window())
+            .WillByDefault([this, window]
+        { window_controller->raise(window); });
+        return window;
+    }
+
+    std::vector<std::shared_ptr<test::StubSurface>> surfaces;
     TestOutput left;
     TestOutput right;
     std::shared_ptr<::testing::NiceMock<test::MockContainer>> container
@@ -511,6 +539,43 @@ TEST_F(MoveServiceAcrossOutputsTest, ReleasingWithinBufferTransfersToOutputUnder
     release(1920 + 5, 150);
     EXPECT_EQ(owner, right.output);
     EXPECT_EQ(state->mode(), WindowManagerMode::normal);
+}
+
+TEST_F(MoveServiceAcrossOutputsTest, ContainerIsRaisedAboveWindowsOnNewOutput)
+{
+    auto const window = give_window(*container);
+    auto const other = raise_when_selected(right);
+    ASSERT_TRUE(press(1800, 150));
+    window_controller->raised_windows.clear();
+
+    EXPECT_TRUE(motion(1920 + buffer + 10, 150));
+    ASSERT_EQ(owner, right.output);
+
+    EXPECT_THAT(window_controller->raised_windows, ::testing::ElementsAre(other, window));
+}
+
+TEST_F(MoveServiceAcrossOutputsTest, ContainerIsRaisedAboveWindowsWhenReleasedWithinBuffer)
+{
+    auto const window = give_window(*container);
+    auto const other = raise_when_selected(right);
+    ASSERT_TRUE(press(1800, 150));
+    EXPECT_TRUE(motion(1920 + 5, 150));
+    ASSERT_EQ(owner, left.output);
+    window_controller->raised_windows.clear();
+
+    release(1920 + 5, 150);
+    ASSERT_EQ(owner, right.output);
+
+    EXPECT_THAT(window_controller->raised_windows, ::testing::ElementsAre(other, window));
+}
+
+TEST_F(MoveServiceAcrossOutputsTest, NewWorkspaceRemembersTransferredContainerAsLastSelected)
+{
+    ASSERT_TRUE(press(1800, 150));
+
+    std::shared_ptr<Container> const as_container = container;
+    EXPECT_CALL(*right.workspace, advise_focus_gained(as_container));
+    EXPECT_TRUE(motion(1920 + buffer + 10, 150));
 }
 
 TEST_F(MoveServiceAcrossOutputsTest, MoveEndsWhenMovabilityIsRevoked)
