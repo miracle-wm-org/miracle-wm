@@ -214,9 +214,7 @@ protected:
 
     /// Apply the border margins and outline for the window's fullscreen state.
     ///
-    /// Fullscreen windows have neither margins nor an outline. This must be called
-    /// on every fullscreen transition, whether it was requested by miracle or by
-    /// the client (e.g. a browser fullscreening a video).
+    /// Fullscreen windows have neither margins nor an outline.
     ///
     /// \param border_size the configured border size
     /// \param fullscreen whether the window is fullscreen

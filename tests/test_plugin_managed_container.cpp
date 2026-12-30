@@ -24,6 +24,7 @@ along with this program.  If not, see <http://www.gnu.org/licenses/>.
 #include "mock_window_controller.h"
 #include "mock_workspace.h"
 #include "plugin_managed_container.h"
+#include "window_specification_matchers.h"
 
 #include <gmock/gmock.h>
 #include <gtest/gtest.h>
@@ -148,7 +149,7 @@ TEST_F(PluginManagedContainerTest, ToggleFullscreenReturnsTrueWhenResizableAndMo
 {
     ON_CALL(*window_controller, get_state(window))
         .WillByDefault(Return(mir_window_state_restored));
-    EXPECT_CALL(*window_controller, change_state(window, mir_window_state_fullscreen)).Times(1);
+    EXPECT_CALL(*window_controller, modify(window, test::has_state(mir_window_state_fullscreen))).Times(1);
     EXPECT_TRUE(container_resizable_and_movable->toggle_fullscreen());
 }
 
@@ -156,7 +157,7 @@ TEST_F(PluginManagedContainerTest, ToggleFullscreenWhenFullscreenRestores)
 {
     ON_CALL(*window_controller, get_state(window))
         .WillByDefault(Return(mir_window_state_fullscreen));
-    EXPECT_CALL(*window_controller, change_state(window, mir_window_state_restored)).Times(1);
+    EXPECT_CALL(*window_controller, modify(window, test::has_state(mir_window_state_restored))).Times(1);
     EXPECT_TRUE(container_resizable_and_movable->toggle_fullscreen());
 }
 
@@ -202,7 +203,7 @@ TEST_F(PluginManagedContainerTest, ExitFullscreenDoesNothingWhenNotFullscreen)
 {
     ON_CALL(*window_controller, get_state(window))
         .WillByDefault(Return(mir_window_state_restored));
-    EXPECT_CALL(*window_controller, change_state(window, _)).Times(0);
+    EXPECT_CALL(*window_controller, modify(window, test::has_any_state())).Times(0);
     EXPECT_FALSE(container_resizable_and_movable->exit_fullscreen(false));
 }
 
@@ -215,7 +216,7 @@ TEST_F(PluginManagedContainerTest, ExitFullscreenRestoresSavedAreaWithoutAnimati
 
     ON_CALL(*window_controller, get_state(window))
         .WillByDefault(Return(mir_window_state_fullscreen));
-    EXPECT_CALL(*window_controller, change_state(window, mir_window_state_restored)).Times(1);
+    EXPECT_CALL(*window_controller, modify(window, test::has_state(mir_window_state_restored))).Times(1);
     EXPECT_CALL(*window_controller, set_rectangle(window, _, Truly([](geom::Rectangle const& r)
     {
         return r.top_left == geom::Point { 100, 200 }
@@ -232,7 +233,7 @@ TEST_F(PluginManagedContainerTest, HandleModifyBlocksFullscreenWhenNotResizable)
 {
     miral::WindowSpecification spec;
     spec.state() = mir_window_state_fullscreen;
-    EXPECT_CALL(*window_controller, change_state(window, mir_window_state_restored)).Times(1);
+    EXPECT_CALL(*window_controller, modify(window, test::has_state(mir_window_state_restored))).Times(1);
     container_not_resizable->handle_modify(spec, false);
 }
 
@@ -240,7 +241,7 @@ TEST_F(PluginManagedContainerTest, HandleModifyBlocksFullscreenWhenNotMovable)
 {
     miral::WindowSpecification spec;
     spec.state() = mir_window_state_fullscreen;
-    EXPECT_CALL(*window_controller, change_state(window, mir_window_state_restored)).Times(1);
+    EXPECT_CALL(*window_controller, modify(window, test::has_state(mir_window_state_restored))).Times(1);
     container_not_movable->handle_modify(spec, false);
 }
 
@@ -248,7 +249,7 @@ TEST_F(PluginManagedContainerTest, HandleModifyAllowsFullscreenWhenResizableAndM
 {
     miral::WindowSpecification spec;
     spec.state() = mir_window_state_fullscreen;
-    EXPECT_CALL(*window_controller, change_state(window, mir_window_state_fullscreen)).Times(1);
+    EXPECT_CALL(*window_controller, modify(window, test::has_state(mir_window_state_fullscreen))).Times(1);
     container_resizable_and_movable->handle_modify(spec, false);
 }
 
@@ -256,7 +257,7 @@ TEST_F(PluginManagedContainerTest, HandleModifyBlocksMaximizeWhenNotResizable)
 {
     miral::WindowSpecification spec;
     spec.state() = mir_window_state_maximized;
-    EXPECT_CALL(*window_controller, change_state(window, mir_window_state_restored)).Times(1);
+    EXPECT_CALL(*window_controller, modify(window, test::has_state(mir_window_state_restored))).Times(1);
     container_not_resizable->handle_modify(spec, false);
 }
 
@@ -264,7 +265,7 @@ TEST_F(PluginManagedContainerTest, HandleModifyAllowsMaximizeWhenResizableAndMov
 {
     miral::WindowSpecification spec;
     spec.state() = mir_window_state_maximized;
-    EXPECT_CALL(*window_controller, change_state(window, mir_window_state_maximized)).Times(1);
+    EXPECT_CALL(*window_controller, modify(window, test::has_state(mir_window_state_maximized))).Times(1);
     container_resizable_and_movable->handle_modify(spec, false);
 }
 
@@ -272,7 +273,7 @@ TEST_F(PluginManagedContainerTest, HandleModifyBlocksMaximizeWhenNotMovable)
 {
     miral::WindowSpecification spec;
     spec.state() = mir_window_state_maximized;
-    EXPECT_CALL(*window_controller, change_state(window, mir_window_state_restored)).Times(1);
+    EXPECT_CALL(*window_controller, modify(window, test::has_state(mir_window_state_restored))).Times(1);
     container_not_movable->handle_modify(spec, false);
 }
 
@@ -282,7 +283,8 @@ TEST_F(PluginManagedContainerTest, HandleModifyWhileHiddenDefersStateUntilShown)
     spec.state() = mir_window_state_fullscreen;
 
     // While hidden, no live state change is applied now...
-    EXPECT_CALL(*window_controller, change_state(_, _)).Times(0);
+    EXPECT_CALL(*window_controller, modify(_, _)).Times(AnyNumber());
+    EXPECT_CALL(*window_controller, modify(_, test::has_any_state())).Times(0);
     container_resizable_and_movable->handle_modify(spec, true);
 
     // ...the deferred state is applied when the container is next shown.
@@ -303,6 +305,30 @@ TEST_F(PluginManagedContainerTest, CommitWhileHiddenDoesNotTakeWindowOutOfFullsc
 
     EXPECT_CALL(*window_controller, show(window, Field(&RestoreResult::state, mir_window_state_fullscreen))).Times(1);
     container_resizable_and_movable->show();
+}
+
+TEST_F(PluginManagedContainerTest, RefusedFullscreenKeepsLayerAndGeometry)
+{
+    EXPECT_CALL(*window_controller, modify(window, Truly([](miral::WindowSpecification const& spec)
+    {
+        return !spec.depth_layer() && !spec.top_left() && !spec.size();
+    }))).Times(1);
+
+    // Mir places the window for the state before asking for it.
+    miral::WindowSpecification spec;
+    spec.state() = mir_window_state_fullscreen;
+    spec.top_left() = output_area.top_left;
+    spec.size() = output_area.size;
+    container_not_resizable->handle_modify(spec, false);
+}
+
+TEST_F(PluginManagedContainerTest, FullscreenWindowCanLeaveAfterMovabilityIsRevoked)
+{
+    ON_CALL(*window_controller, get_state(window))
+        .WillByDefault(Return(mir_window_state_fullscreen));
+    container_resizable_and_movable->set_movable(false);
+    EXPECT_CALL(*window_controller, modify(window, test::has_state(mir_window_state_restored))).Times(1);
+    EXPECT_TRUE(container_resizable_and_movable->toggle_fullscreen());
 }
 
 // ---- to_json ----

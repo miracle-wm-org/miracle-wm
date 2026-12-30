@@ -213,6 +213,7 @@ add_library(miracle-wm-implementation STATIC
         src/collection_container.h src/collection_container.cpp
         src/container_effect.h src/container_effect.cpp
         src/window_container.cpp src/window_container.h
+        src/toplevel_container.cpp src/toplevel_container.h
         src/render/sampler_registry.h src/render/sampler_registry.cpp
         src/scene_override.cpp src/scene_override.h
         src/overview_controller.cpp src/overview_controller.h

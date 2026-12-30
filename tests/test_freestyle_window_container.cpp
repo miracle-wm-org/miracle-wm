@@ -24,6 +24,7 @@ along with this program.  If not, see <http://www.gnu.org/licenses/>.
 #include "mock_surface.h"
 #include "mock_window_controller.h"
 #include "mock_workspace.h"
+#include "window_specification_matchers.h"
 
 #include "render/render_data_manager.h"
 
@@ -152,7 +153,7 @@ TEST_F(FreestyleWindowContainerTest, ToggleFullscreenReturnsTrueAndCallsChangeSt
 {
     ON_CALL(*window_controller, get_state(window))
         .WillByDefault(Return(mir_window_state_restored));
-    EXPECT_CALL(*window_controller, change_state(window, mir_window_state_fullscreen)).Times(1);
+    EXPECT_CALL(*window_controller, modify(window, test::has_state(mir_window_state_fullscreen))).Times(1);
     EXPECT_TRUE(container_with_border->toggle_fullscreen());
 }
 
@@ -160,7 +161,7 @@ TEST_F(FreestyleWindowContainerTest, ToggleFullscreenWhenAlreadyFullscreenRestor
 {
     ON_CALL(*window_controller, get_state(window))
         .WillByDefault(Return(mir_window_state_fullscreen));
-    EXPECT_CALL(*window_controller, change_state(window, mir_window_state_restored)).Times(1);
+    EXPECT_CALL(*window_controller, modify(window, test::has_state(mir_window_state_restored))).Times(1);
     EXPECT_TRUE(container_with_border->toggle_fullscreen());
 }
 
@@ -209,7 +210,7 @@ TEST_F(FreestyleWindowContainerTest, DragStartOnFullscreenWindowRestoresItWithou
 
     ON_CALL(*window_controller, get_state(window))
         .WillByDefault(Return(mir_window_state_fullscreen));
-    EXPECT_CALL(*window_controller, change_state(window, mir_window_state_restored)).Times(1);
+    EXPECT_CALL(*window_controller, modify(window, test::has_state(mir_window_state_restored))).Times(1);
     EXPECT_CALL(*window_controller, set_rectangle(window, _, Truly([](geom::Rectangle const& r)
     {
         return r.top_left == geom::Point { 100, 200 }
@@ -224,7 +225,7 @@ TEST_F(FreestyleWindowContainerTest, ExitFullscreenDoesNothingWhenNotFullscreen)
 {
     ON_CALL(*window_controller, get_state(window))
         .WillByDefault(Return(mir_window_state_restored));
-    EXPECT_CALL(*window_controller, change_state(window, _)).Times(0);
+    EXPECT_CALL(*window_controller, modify(window, test::has_any_state())).Times(0);
     EXPECT_FALSE(container_with_border->exit_fullscreen(false));
 }
 
@@ -236,7 +237,7 @@ TEST_F(FreestyleWindowContainerTest, ExitFullscreenWithAnimationsAnimatesRestore
 
     ON_CALL(*window_controller, get_state(window))
         .WillByDefault(Return(mir_window_state_fullscreen));
-    EXPECT_CALL(*window_controller, change_state(window, mir_window_state_restored)).Times(1);
+    EXPECT_CALL(*window_controller, modify(window, test::has_state(mir_window_state_restored))).Times(1);
     EXPECT_CALL(*window_controller, set_rectangle(window, _, _, true)).Times(1);
     EXPECT_TRUE(container_with_border->exit_fullscreen(true));
 }
@@ -245,7 +246,7 @@ TEST_F(FreestyleWindowContainerTest, DragStartOnRestoredWindowDoesNotChangeState
 {
     ON_CALL(*window_controller, get_state(window))
         .WillByDefault(Return(mir_window_state_restored));
-    EXPECT_CALL(*window_controller, change_state(window, _)).Times(0);
+    EXPECT_CALL(*window_controller, modify(window, test::has_any_state())).Times(0);
     EXPECT_TRUE(container_with_border->drag_start());
 }
 
@@ -261,7 +262,7 @@ TEST_F(FreestyleWindowContainerTest, HandleModifyWithStateChangeCallsChangeState
 {
     miral::WindowSpecification spec;
     spec.state() = mir_window_state_fullscreen;
-    EXPECT_CALL(*window_controller, change_state(window, mir_window_state_fullscreen)).Times(1);
+    EXPECT_CALL(*window_controller, modify(window, test::has_state(mir_window_state_fullscreen))).Times(1);
     container_with_border->handle_modify(spec, false);
 }
 
@@ -271,7 +272,8 @@ TEST_F(FreestyleWindowContainerTest, HandleModifyWhileHiddenDefersStateUntilShow
     spec.state() = mir_window_state_fullscreen;
 
     // While the workspace is hidden the state must NOT be applied to the live window...
-    EXPECT_CALL(*window_controller, change_state(_, _)).Times(0);
+    EXPECT_CALL(*window_controller, modify(_, _)).Times(AnyNumber());
+    EXPECT_CALL(*window_controller, modify(_, test::has_any_state())).Times(0);
     container_with_border->handle_modify(spec, true);
 
     // ...it is applied via the restore mechanism when the container is next shown.
@@ -292,6 +294,16 @@ TEST_F(FreestyleWindowContainerTest, CommitWhileHiddenDoesNotTakeWindowOutOfFull
 
     EXPECT_CALL(*window_controller, show(window, Field(&RestoreResult::state, mir_window_state_fullscreen))).Times(1);
     container_with_border->show();
+}
+
+TEST_F(FreestyleWindowContainerTest, ClientMaximizeIsRespected)
+{
+    EXPECT_CALL(*window_controller, modify(_, _)).Times(0);
+    EXPECT_CALL(*window_controller, modify(window, AllOf(test::has_state(mir_window_state_maximized), Not(test::has_depth_layer(mir_depth_layer_above))))).Times(1);
+
+    miral::WindowSpecification spec;
+    spec.state() = mir_window_state_maximized;
+    container_with_border->handle_modify(spec, false);
 }
 
 // ---- workspace ----
@@ -690,4 +702,18 @@ TEST_F(FreestyleWindowContainerTest, ToJsonHasCorrectTypeForWaybarCompatibility)
         .WillByDefault(ReturnRef(info));
     auto const j = container_with_border->to_json(false);
     EXPECT_EQ(j["type"], "floating_con");
+}
+
+TEST_F(FreestyleWindowContainerTest, ToJsonReportsFullscreen)
+{
+    miral::WindowInfo info(window, {});
+    ON_CALL(*window_controller, info_for(window))
+        .WillByDefault(ReturnRef(info));
+    ON_CALL(*window_controller, get_state(window))
+        .WillByDefault(Return(mir_window_state_fullscreen));
+    EXPECT_EQ(container_with_border->to_json(false)["fullscreen_mode"], 1);
+
+    ON_CALL(*window_controller, get_state(window))
+        .WillByDefault(Return(mir_window_state_restored));
+    EXPECT_EQ(container_with_border->to_json(false)["fullscreen_mode"], 0);
 }

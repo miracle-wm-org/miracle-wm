@@ -20,13 +20,11 @@ along with this program.  If not, see <http://www.gnu.org/licenses/>.
 
 #include "container_effect.h"
 #include "render/render_data_manager.h"
-#include "window_container.h"
-#include "window_controller.h"
+#include "toplevel_container.h"
 
 namespace miracle
 {
 class CompositorState;
-class Config;
 
 /// A container that is managed by a plugin.
 ///
@@ -38,7 +36,7 @@ class Config;
 /// Unlike #ShellComponentContainer, a plugin managed container *can* be
 /// associated with a specific workspace. However, it is *not* associated
 /// with a tiling grid, like other containers.
-class PluginManagedContainer : public WindowContainer
+class PluginManagedContainer : public ToplevelContainer
 {
 public:
     PluginManagedContainer(
@@ -53,8 +51,6 @@ public:
         bool resizable = true,
         bool movable = true);
 
-    void show() override;
-    void hide() override;
     geom::Rectangle get_logical_area() const override;
     void set_logical_area(geom::Rectangle const& area, bool with_animations) override;
     geom::Rectangle get_visible_area() const override;
@@ -65,14 +61,11 @@ public:
     size_t get_min_height() const override;
     size_t get_min_width() const override;
     void handle_ready() override;
-    void handle_modify(const miral::WindowSpecification&, bool hidden) override;
     void handle_request_move(const MirInputEvent* input_event) override;
     void handle_raise() override;
     void on_focus_gained() override;
     bool resize(Direction direction, int pixels) override;
     bool set_size(const std::optional<int>& width, const std::optional<int>& height) override;
-    bool toggle_fullscreen() override;
-    bool exit_fullscreen(bool with_animations) override;
     void request_horizontal_layout() override;
     void request_vertical_layout() override;
     void toggle_layout(bool cycle_thru_all) override;
@@ -86,7 +79,6 @@ public:
     uint32_t animation_handle() const override;
     void animation_handle(uint32_t) override;
     bool is_focused() const override;
-    bool is_fullscreen() const override;
     bool is_floatable() const override { return true; }
     bool is_movable() const override { return movable_; }
     void set_movable(bool movable) { movable_ = movable; }
@@ -114,18 +106,20 @@ public:
     nlohmann::json to_json(bool is_workspace_visible) const override;
     std::optional<PluginHandle> plugin_handle() const override;
 
+protected:
+    MirDepthLayer base_depth_layer() const override;
+    MirWindowState resolve_state(MirWindowState requested) const override;
+    bool can_fullscreen() const override;
+    std::optional<geom::Rectangle> restorable_area() const override;
+    void adjust_geometry(
+        miral::WindowSpecification& mods, MirWindowState current, MirWindowState next) const override;
+
 private:
     void restore_from_maximize();
-    void apply_pending_state(bool with_animations);
 
     PluginHandle plugin_handle_;
     std::shared_ptr<WindowController> window_controller;
     std::shared_ptr<CompositorState> compositor_state;
-    std::shared_ptr<Config> config;
-    std::optional<RestoreResult> restore_result_;
-    std::optional<MirWindowState> next_state_;
-    std::optional<geom::Rectangle> pre_fullscreen_area_;
-    std::optional<MirDepthLayer> next_depth_layer_;
     std::weak_ptr<AbstractWorkspace> workspace_;
     uint32_t handle_ = 0;
     bool is_focused_ = false;

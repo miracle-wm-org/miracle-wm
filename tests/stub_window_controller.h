@@ -102,6 +102,8 @@ public:
     void set_user_data(miral::Window const&, std::shared_ptr<void> const&) override { }
     void modify(miral::Window const& window, miral::WindowSpecification const& spec) override
     {
+        if (spec.state())
+            change_state(window, spec.state().value());
         if (spec.top_left())
             get_window_data(window)->rectangle.top_left = spec.top_left().value();
         if (spec.size())

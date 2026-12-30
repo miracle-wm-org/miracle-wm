@@ -20,8 +20,7 @@ along with this program.  If not, see <http://www.gnu.org/licenses/>.
 
 #include "layout_scheme.h"
 #include "scratchpad_state.h"
-#include "window_container.h"
-#include "window_controller.h"
+#include "toplevel_container.h"
 
 #include <miral/window.h>
 #include <miral/window_manager_tools.h>
@@ -34,12 +33,11 @@ namespace geom = mir::geometry;
 namespace miracle
 {
 
-class Config;
 class CompositorState;
 class OutputManager;
 
 /// A [LeafContainer] always contains a single window.
-class LeafContainer : public WindowContainer
+class LeafContainer : public ToplevelContainer
 {
 public:
     LeafContainer(
@@ -56,19 +54,16 @@ public:
     std::weak_ptr<ParentContainer> get_parent() const override;
     void set_parent(std::shared_ptr<ParentContainer> const&) override;
     void set_state(MirWindowState state);
-    bool is_fullscreen() const override;
     bool is_floatable() const override { return true; }
     bool is_movable() const override { return true; }
     void constrain() override;
     size_t get_min_width() const override;
     size_t get_min_height() const override;
     void handle_ready() override;
-    void handle_modify(miral::WindowSpecification const&, bool hidden) override;
     void handle_raise() override;
     void on_focus_gained() override;
     bool resize(Direction direction, int pixels) override;
     bool set_size(std::optional<int> const& width, std::optional<int> const& height) override;
-    bool toggle_fullscreen() override;
     mir::geometry::Rectangle confirm_placement(
         MirWindowState, mir::geometry::Rectangle const&) override;
     void on_move_to(geom::Point const&) override;
@@ -110,9 +105,16 @@ public:
         Direction direction);
     static MirDepthLayer get_depth_layer(bool is_fullscreen);
 
+protected:
+    MirDepthLayer base_depth_layer() const override;
+    MirWindowState resolve_state(MirWindowState requested) const override;
+    bool can_fullscreen() const override;
+    std::optional<geom::Rectangle> restorable_area() const override;
+    void adjust_geometry(
+        miral::WindowSpecification& mods, MirWindowState current, MirWindowState next) const override;
+
 private:
     std::shared_ptr<WindowController> window_controller;
-    std::shared_ptr<Config> config;
     std::shared_ptr<CompositorState> state;
 
     std::weak_ptr<AbstractWorkspace> workspace_;
@@ -120,9 +122,7 @@ private:
     std::optional<geom::Rectangle> next_logical_area_;
     bool next_with_animations_ = true;
     std::weak_ptr<ParentContainer> parent_;
-    std::optional<RestoreResult> restore_result_;
     std::optional<MirWindowState> next_state_;
-    std::optional<MirDepthLayer> next_depth_layer_;
     bool is_dragging_ = false;
     geom::Point dragged_position_;
 

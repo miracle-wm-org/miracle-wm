@@ -32,6 +32,7 @@ along with this program.  If not, see <http://www.gnu.org/licenses/>.
 #include <mir/log.h>
 #include <mir/scene/session.h>
 #include <mir/scene/surface.h>
+#include <utility>
 
 using namespace miracle;
 
@@ -132,11 +133,10 @@ LeafContainer::LeafContainer(
     std::shared_ptr<Config> const& config,
     std::shared_ptr<ParentContainer> const& parent,
     std::shared_ptr<CompositorState> const& state) :
-    WindowContainer(state->next_container_id(), state->render_data_manager(), window_controller),
+    ToplevelContainer(state->next_container_id(), state->render_data_manager(), window_controller, config),
     window_controller {
         window_controller
     },
-    config { config },
     state { state },
     workspace_ { workspace },
     logical_area_ { std::move(area) },
@@ -263,83 +263,68 @@ void LeafContainer::handle_ready()
     }
 }
 
-void LeafContainer::handle_modify(miral::WindowSpecification const& modifications, bool hidden)
+MirDepthLayer LeafContainer::base_depth_layer() const
 {
-    /// Note: This request comes from the client, so we may accept or ignore whatever
-    /// it is that we find here.
-    auto const w = window_;
-    auto const& info = window_controller->info_for(w);
-    auto mods = modifications;
-    auto visible_area = get_visible_area();
-    auto cur_state = window_controller->get_state(w);
-    bool const was_fullscreen = cur_state == mir_window_state_fullscreen;
-    if (mods.state())
+    return get_depth_layer(false);
+}
+
+MirWindowState LeafContainer::resolve_state(MirWindowState requested) const
+{
+    switch (requested)
     {
-        auto const requested_state = mods.state().value();
+    case mir_window_state_maximized:
+    case mir_window_state_horizmaximized:
+    case mir_window_state_vertmaximized:
+    case mir_window_state_minimized:
+    case mir_window_state_hidden:
+        return mir_window_state_restored;
+    default:
+        return requested;
+    }
+}
 
-        // We will not respect any request for a maximized window. Only fullscreen is valid.
-        switch (mods.state().value())
-        {
-        case mir_window_state_maximized:
-        case mir_window_state_horizmaximized:
-        case mir_window_state_vertmaximized:
-        case mir_window_state_minimized:
-        case mir_window_state_hidden: // Hidden window requests from the client are NOT respected.
-            mods.state() = mir_window_state_restored;
-            break;
-        default:
-            break;
-        }
+bool LeafContainer::can_fullscreen() const
+{
+    return true;
+}
 
-        if (hidden)
-        {
-            // This container's workspace is not being rendered. Defer the state change
-            // until the container is shown again (via restore_result) so the workspace
-            // stays hidden; non-state modifications below are still applied immediately.
-            window_helpers::defer_state(restore_result_, requested_state, mods.state().value());
-            window_helpers::reset_optional(mods.state());
-        }
-        else
-        {
-            cur_state = mods.state().value();
-            mods.depth_layer() = get_depth_layer(
-                mods.state().value() == mir_window_state_fullscreen);
+std::optional<geom::Rectangle> LeafContainer::restorable_area() const
+{
+    // Tiles return to their place in the grid.
+    return std::nullopt;
+}
 
-            if (info.state() != mods.state().value() && mods.state().value() == mir_window_state_restored)
-            {
-                /// If the next state if restored, set the area and depth layer.
-                mods.top_left() = visible_area.top_left;
-                mods.size() = visible_area.size;
-            }
+void LeafContainer::adjust_geometry(
+    miral::WindowSpecification& mods, MirWindowState current, MirWindowState next) const
+{
+    if (next != mir_window_state_restored)
+        return;
 
-            if (cur_state == mir_window_state_fullscreen
-                || window_controller->get_state(w) == mir_window_state_fullscreen)
-            {
-                for_each_observer([this](ContainerListener* observer)
-                {
-                    observer->on_container_fullscreen(*this);
-                });
-            }
-
-            if (cur_state == mir_window_state_fullscreen)
-                window_controller->noclip(w);
-            else
-                window_controller->clip(w, visible_area);
-        }
+    auto const visible_area = get_visible_area();
+    if (current != mir_window_state_restored)
+    {
+        mods.top_left() = visible_area.top_left;
+        mods.size() = visible_area.size;
+        return;
     }
 
-    if (cur_state == mir_window_state_restored)
-    {
-        if (mods.size() && mods.size().value() != visible_area.size)
-            window_helpers::reset_optional(mods.size());
-        if (mods.top_left() && mods.top_left().value() != visible_area.top_left)
-            window_helpers::reset_optional(mods.top_left());
-    }
+    // The client does not get to move or resize its tile.
+    if (mods.size() && mods.size().value() != visible_area.size)
+        window_helpers::reset_optional(mods.size());
+    if (mods.top_left() && mods.top_left().value() != visible_area.top_left)
+        window_helpers::reset_optional(mods.top_left());
+}
 
-    window_controller->modify(w, mods);
+void LeafContainer::show()
+{
+    ToplevelContainer::show();
+    window_controller->raise(window_);
+}
 
-    if (bool const fullscreen = is_fullscreen(); fullscreen != was_fullscreen)
-        update_decorations(config->get_border_config().size, fullscreen);
+void LeafContainer::hide()
+{
+    ToplevelContainer::hide();
+    window_controller->send_to_back(window_);
 }
 
 void LeafContainer::handle_raise()
@@ -413,46 +398,6 @@ void LeafContainer::on_focus_gained()
     window_controller->raise(window_);
 }
 
-void LeafContainer::show()
-{
-    auto const w = window_;
-    auto restore = restore_result_;
-    restore_result_.reset();
-    if (restore)
-    {
-        window_controller->show(w, restore.value());
-        update_decorations(config->get_border_config().size, is_fullscreen());
-    }
-    window_controller->raise(w);
-}
-
-void LeafContainer::hide()
-{
-    auto const w = window_;
-    restore_result_ = window_controller->hide(w);
-    window_controller->send_to_back(w);
-}
-
-bool LeafContainer::toggle_fullscreen()
-{
-    {
-        if (is_fullscreen())
-        {
-            next_state_ = mir_window_state_restored;
-            next_logical_area_ = get_logical_area();
-        }
-        else
-        {
-            next_state_ = mir_window_state_fullscreen;
-        }
-
-        next_depth_layer_ = get_depth_layer(
-            next_state_ == mir_window_state_fullscreen);
-    }
-    commit_changes();
-    return true;
-}
-
 mir::geometry::Rectangle LeafContainer::confirm_placement(
     MirWindowState state, mir::geometry::Rectangle const& placement)
 {
@@ -463,57 +408,14 @@ void LeafContainer::on_move_to(geom::Point const&)
 {
 }
 
-bool LeafContainer::is_fullscreen() const
-{
-    return window_controller->get_state(window_) == mir_window_state_fullscreen;
-}
-
 void LeafContainer::commit_changes()
 {
     auto const w = window_;
 
+    if (auto const next_state = std::exchange(next_state_, std::nullopt))
     {
-        if (next_state_)
-        {
-            bool const entering_fs = next_state_.value() == mir_window_state_fullscreen;
-            bool const leaving_fs = window_controller->get_state(w) == mir_window_state_fullscreen;
-
-            if (entering_fs || leaving_fs)
-            {
-                for_each_observer([this](ContainerListener* observer)
-                {
-                    observer->on_container_fullscreen(*this);
-                });
-            }
-
-            window_controller->change_state(w, next_state_.value());
-
-            if (entering_fs || leaving_fs)
-                update_decorations(config->get_border_config().size, entering_fs);
-
-            next_state_.reset();
-
-            if (next_depth_layer_)
-            {
-                miral::WindowSpecification spec;
-                spec.depth_layer() = next_depth_layer_.value();
-                window_controller->modify(w, spec);
-                next_depth_layer_.reset();
-            }
-
-            constrain();
-            return;
-        }
-    }
-
-    {
-        if (next_depth_layer_)
-        {
-            miral::WindowSpecification spec;
-            spec.depth_layer() = next_depth_layer_.value();
-            window_controller->modify(w, spec);
-            next_depth_layer_.reset();
-        }
+        set_window_state(next_state.value());
+        return;
     }
 
     {
@@ -772,19 +674,7 @@ bool LeafContainer::drag_start()
 
     is_dragging_ = true;
 
-    if (is_fullscreen())
-    {
-        toggle_fullscreen();
-
-        // Snap to the tile's size right away (no animation) so the window that is
-        // being dragged is the size that it will be once it is dropped.
-        auto const visible_area = get_visible_area();
-        miral::WindowSpecification spec;
-        spec.top_left() = visible_area.top_left;
-        spec.size() = visible_area.size;
-        window_controller->modify(window_, spec);
-    }
-
+    exit_fullscreen(false);
     constrain();
     return true;
 }

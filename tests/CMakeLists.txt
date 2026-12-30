@@ -48,6 +48,7 @@ set(SOURCES
     test_output_manager.cpp
     test_output.cpp
     test_output_move_workspace.cpp
+    test_toplevel_container.cpp
     test_freestyle_window_container.cpp
     test_shell_component_container.cpp
     test_plugin_managed_container.cpp
@@ -68,6 +69,7 @@ set(SOURCES
     stub_configuration.h
     stub_surface.h
     stub_window_controller.h
+    window_specification_matchers.h
     stub_container.h
     vertical_display_configuration_policy.h)
 

@@ -28,6 +28,7 @@ along with this program.  If not, see <http://www.gnu.org/licenses/>.
 #include "plugin_managed_container.h"
 #include "plugin_manager.h"
 #include "render/shader_uniform.h"
+#include "toplevel_container.h"
 #include "window_container.h"
 #include "window_controller.h"
 #include "workspace_manager.h"
@@ -675,7 +676,13 @@ int32_t PluginBridge::window_set_state(uint64_t window_internal, int32_t state)
     if (it == window_id_map->end())
         return -1;
 
-    window_controller->change_state(it->second, static_cast<MirWindowState>(state));
+    auto const next = static_cast<MirWindowState>(state);
+    auto const container = std::dynamic_pointer_cast<ToplevelContainer>(
+        window_controller->get_window_container(it->second));
+    if (container && (next == mir_window_state_fullscreen || container->is_fullscreen()))
+        container->set_window_state(next);
+    else
+        window_controller->change_state(it->second, next);
     return 0;
 }
 
