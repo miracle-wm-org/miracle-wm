@@ -1,4 +1,4 @@
-miracle-wm (0.13.0-local) UNRELEASED; urgency=medium
+miracle-wm (0.13.1-local) UNRELEASED; urgency=medium
   * Release version 0.8.3
   * Recent changes:
   * * Update to v0.8.3
@@ -100,8 +100,14 @@ miracle-wm (0.13.0-local) UNRELEASED; urgency=medium
   * * task: bump version to 0.13.0
   * * feature: implement a grace period for output disconnection before
     a workspace is reassigned (#1020)
+  * Release version 0.13.1
+  * Recent changes:
+  * * task: bump version to 0.13.1
+  * * bugfix: fullscreen windows now stay fullscreen after workspace
+    switch (#1023)
+  * * task: bump deb to 0.13.0
 
- -- Matthew Kosarek <matthew@matthewkosarek.xyz>  Mon, 21 Dec 2026 11:46:46 -0500
+ -- Matthew Kosarek <matthew@matthewkosarek.xyz>  Sun, 27 Dec 2026 14:30:32 -0500
 
 miracle-wm (0.8.2-local) UNRELEASED; urgency=medium
   * Release version 0.8.2
