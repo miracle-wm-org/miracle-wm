@@ -37,7 +37,8 @@ class WlrOutputManagementUnstableV1 : public mir::wayland::OutputManagerV1::Glob
 public:
     WlrOutputManagementUnstableV1(
         miral::WaylandExtensions::Context const* context,
-        std::shared_ptr<DisplayConfig> const& config);
+        std::shared_ptr<DisplayConfigStrategy> const& config,
+        miral::OutputConfiguration const& output_configuration);
     void display_configuration_changed(OutputConfigDetailList const& configuration) override;
 
 private:
@@ -47,7 +48,8 @@ private:
     /// thread, which is the only thread on which Wayland objects may be touched.
     miral::WaylandExtensions::Context const* const context;
     std::vector<mir::wayland::Weak<WlrOutputManagerV1>> active_managers;
-    std::shared_ptr<DisplayConfig> config;
+    std::shared_ptr<DisplayConfigStrategy> config;
+    miral::OutputConfiguration output_configuration;
     /// The connected outputs as of the last configuration change, switched on or not.
     OutputConfigDetailList outputs;
 };

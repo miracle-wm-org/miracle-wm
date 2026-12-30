@@ -19,14 +19,16 @@ along with this program.  If not, see <http://www.gnu.org/licenses/>.
 #define MIRACLE_DISPLAY_CONFIG_H
 
 #include "mir_version_manager.h"
-#include <mir/fd.h>
 #include <mir/geometry/point.h>
 #include <mir/graphics/display_configuration.h>
+#include <miral/output_configuration.h>
+
+#include <mutex>
+#include <span>
 
 namespace mir
 {
 class Server;
-class MainLoop;
 }
 
 namespace miracle
@@ -35,7 +37,7 @@ namespace miracle
 /// This struct loosely mirrors [mir::graphics::DisplayConfigurationOutput], however,
 /// it gets us around a tricky bug where that class could be deinitialized when the
 /// program closes, causing us to segfault. This is most likely due to the fact that
-/// the graphics platform modules were probably offloaded before we hit the [DisplayConfig]
+/// the graphics platform modules were probably offloaded before we hit the [DisplayConfigStrategy]
 /// deconstructor. Such is life.
 ///
 /// At any rate, it is useful to have this struct in our control, so that is where we
@@ -64,10 +66,28 @@ struct OutputConfigDetails
 
 typedef std::vector<OutputConfigDetails> OutputConfigDetailList;
 
+/// The user's configuration for a single output, as it is stored in the display
+/// configuration file.
+struct OutputConfig
+{
+    bool enabled = false;
+    bool primary = false;
+    std::string name;
+    std::optional<mir::geometry::Point> position;
+    std::optional<mir::geometry::Size> size;
+    std::optional<double> refresh;
+    MirOrientation orientation = mir_orientation_normal;
+    float scale = 1.f;
+    mir::graphics::DisplayConfigurationLogicalGroupId group_id;
+};
+
 /// Implemented by anyone who needs to know about the display configuration that is
 /// actually in effect, including the outputs that are switched off. Note that
 /// [miral::Output] only ever describes outputs that are enabled, so anything that
 /// cares about disabled outputs must listen here instead.
+///
+/// Listeners are notified from within Mir's display configuration machinery, so they
+/// must not synchronously apply a new display configuration from the callback.
 class DisplayConfigListener
 {
 public:
@@ -75,47 +95,80 @@ public:
     virtual void display_configuration_changed(OutputConfigDetailList const& configuration) = 0;
 };
 
-class DisplayConfig
+/// The strategy that we hand to [miral::OutputConfiguration]. It holds the user's
+/// configuration and applies it to whatever outputs Mir offers us.
+class DisplayConfigStrategy : public miral::OutputConfiguration::Strategy
 {
 public:
-    struct OutputConfig
-    {
-        bool enabled = false;
-        bool primary = false;
-        std::string name;
-        std::optional<mir::geometry::Point> position;
-        std::optional<mir::geometry::Size> size;
-        std::optional<double> refresh;
-        MirOrientation orientation = mir_orientation_normal;
-        float scale = 1.f;
-        mir::graphics::DisplayConfigurationLogicalGroupId group_id;
-    };
+    /// Loads the configuration from the default display configuration path, if the file exists.
+    DisplayConfigStrategy();
+    /// Loads the configuration from [path] if the file exists.
+    explicit DisplayConfigStrategy(std::string path);
 
-    DisplayConfig();
-    explicit DisplayConfig(std::string const& path);
-    ~DisplayConfig();
-    void reload();
-    void test(std::vector<OutputConfig> const& configs);
-    void apply_to_config(mir::graphics::DisplayConfiguration& conf);
+    void apply_configuration(std::span<mir::graphics::UserDisplayConfigurationOutput> outputs) override;
+    void confirm_configuration(std::span<mir::graphics::DisplayConfigurationOutput const> outputs) override;
+
+    [[nodiscard]] std::string path() const;
+    void set_path(std::string const& path);
+
+    /// Replaces the configuration with the contents of the file at [path].
+    /// Returns false, leaving the configuration untouched, if the file cannot be read.
+    bool load_from_file();
+
+    /// Writes the configuration to the file at [path].
     void write();
-    void update(OutputConfig const& card);
-    std::vector<OutputConfig> get_configs();
+
+    /// Returns true if [contents] is exactly what we last wrote to the file. This lets us
+    /// ignore the file watch firing in response to our own writes.
+    [[nodiscard]] bool is_own_write(std::string const& contents) const;
+
+    [[nodiscard]] std::vector<OutputConfig> configs() const;
+    void set_configs(std::vector<OutputConfig> const& configs);
+    /// Inserts or replaces each of [changes], matching outputs by name.
+    void merge(std::vector<OutputConfig> const& changes);
+
+    /// The configuration that is actually in effect, including outputs that are switched off.
     [[nodiscard]] OutputConfigDetailList configuration() const;
-    /// Registers a listener that is notified whenever the display configuration changes.
+
+    /// Registers a listener that is notified whenever a display configuration is applied.
     /// The listener is dropped as soon as it expires.
     void register_listener(std::weak_ptr<DisplayConfigListener> const& listener);
-    void operator()(mir::Server& server);
+
+private:
+    mutable std::mutex mutex;
+    std::string path_;
+    std::vector<OutputConfig> configs_;
+    OutputConfigDetailList cached;
+    std::vector<std::weak_ptr<DisplayConfigListener>> listeners;
+    std::optional<std::string> last_written;
+
+    void update_cache(OutputConfigDetailList const& details);
+    void notify_listeners(OutputConfigDetailList const& details);
+    void write_default_if_missing(std::span<mir::graphics::DisplayConfigurationOutput const> outputs);
+};
+
+/// Merges [changes] into [strategy]'s configuration (matching outputs by name) and applies
+/// the result through [output_configuration]. On success, the result is also written to file.
+/// On failure, the previous configuration is kept and false is returned.
+/// Must not be called from within a [DisplayConfigListener] callback.
+bool apply_display_config_changes(
+    miral::OutputConfiguration& output_configuration,
+    std::shared_ptr<DisplayConfigStrategy> const& strategy,
+    std::vector<OutputConfig> const& changes);
+
+/// Registers the option that names the display configuration file, and reloads and
+/// reapplies the file whenever it changes on disk.
+class DisplayConfigFileWatcher
+{
+public:
+    DisplayConfigFileWatcher(
+        std::shared_ptr<DisplayConfigStrategy> const& strategy,
+        miral::OutputConfiguration const& output_configuration);
+    void operator()(mir::Server& server) const;
 
 private:
     class Self;
-    class ConfigObserver;
     std::shared_ptr<Self> self;
-    std::shared_ptr<ConfigObserver> observer;
-    std::shared_ptr<mir::MainLoop> main_loop;
-    mir::Fd inotify_fd;
-    int file_watch = 0;
-
-    void _watch(std::shared_ptr<mir::MainLoop> const& main_loop);
 };
 
 } // miracle

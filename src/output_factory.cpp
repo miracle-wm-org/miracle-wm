@@ -31,7 +31,7 @@ MiralOutputFactory::MiralOutputFactory(
     std::shared_ptr<Config> const& config,
     std::shared_ptr<WindowController> const& window_controller,
     std::shared_ptr<Animator> const& animator,
-    std::shared_ptr<DisplayConfig> const& display_config,
+    std::shared_ptr<DisplayConfigStrategy> const& display_config,
     std::shared_ptr<PluginManager> const& plugin_manager) :
     shell_application_manager { shell_application_manager },
     state { state },

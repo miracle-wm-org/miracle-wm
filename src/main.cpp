@@ -43,6 +43,7 @@ along with this program.  If not, see <http://www.gnu.org/licenses/>.
 #include <miral/internal_client.h>
 #include <miral/keymap.h>
 #include <miral/magnifier.h>
+#include <miral/output_configuration.h>
 #include <miral/runner.h>
 #include <miral/session_lock_listener.h>
 #include <miral/simulated_secondary_click.h>
@@ -63,7 +64,7 @@ public:
         std::shared_ptr<miracle::Config> const& config,
         std::shared_ptr<miracle::CompositorState> const& compositor_state,
         std::shared_ptr<miracle::OutputListenerMultiplexer> const& output_listener,
-        std::shared_ptr<miracle::DisplayConfig> const& display_config,
+        std::shared_ptr<miracle::DisplayConfigStrategy> const& display_config,
         std::shared_ptr<miracle::ConfigObserverRegistrar> const& config_observer_registrar,
         Magnifier const& magnifier,
         std::shared_ptr<miracle::SamplerRegistry> const& sampler_registry,
@@ -95,7 +96,7 @@ private:
     std::shared_ptr<miracle::CompositorState> compositor_state;
     std::shared_ptr<WindowManagerOptions> options;
     std::shared_ptr<miracle::OutputListenerMultiplexer> output_listener;
-    std::shared_ptr<miracle::DisplayConfig> display_config;
+    std::shared_ptr<miracle::DisplayConfigStrategy> display_config;
     std::shared_ptr<miracle::ConfigObserverRegistrar> config_observer_registrar;
     Magnifier magnifier;
     std::shared_ptr<miracle::SamplerRegistry> sampler_registry;
@@ -108,7 +109,8 @@ int main(int argc, char const* argv[])
     MirRunner runner { argc, argv };
     auto compositor_state = std::make_shared<miracle::CompositorState>();
     auto output_listener = std::make_shared<miracle::OutputListenerMultiplexer>();
-    auto display_config = std::make_shared<miracle::DisplayConfig>();
+    auto display_config = std::make_shared<miracle::DisplayConfigStrategy>();
+    miral::OutputConfiguration output_configuration { display_config };
     auto session_lock_observer_registrar = std::make_shared<miracle::SessionLockObserverRegistrar>();
 
     ExternalClientLauncher external_client_launcher;
@@ -250,9 +252,9 @@ int main(int argc, char const* argv[])
     }
 
     wayland_extensions.add_extension({ .name = mir::wayland::OutputManagerV1::interface_name,
-        .build = [display_config = display_config](WaylandExtensions::Context const* context)
+        .build = [display_config = display_config, output_configuration = output_configuration](WaylandExtensions::Context const* context)
     {
-        auto extension = std::make_shared<miracle::WlrOutputManagementUnstableV1>(context, display_config);
+        auto extension = std::make_shared<miracle::WlrOutputManagementUnstableV1>(context, display_config, output_configuration);
         display_config->register_listener(extension);
         return extension;
     } });
@@ -282,7 +284,8 @@ int main(int argc, char const* argv[])
             wayland_extensions,
             X11Support {}.default_to_enabled(),
             keymap,
-            *display_config,
+            miracle::DisplayConfigFileWatcher(display_config, output_configuration),
+            output_configuration,
             external_client_launcher,
             input_configuration,
             magnifier,
