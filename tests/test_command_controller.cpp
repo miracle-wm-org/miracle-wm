@@ -881,6 +881,64 @@ TEST_F(TwoOutputCommandControllerTest, FreestyleWindowWithoutRequestedOutputUses
     ASSERT_NE(command_controller->create_container(info, hint), nullptr);
 }
 
+// ---- create_container: depth layer of freestyle windows ----
+
+TEST_F(TwoOutputCommandControllerTest, FreestyleWindowIsAlwaysOnTop)
+{
+    miral::WindowInfo info(window, miral::WindowSpecification {});
+
+    AllocationHint hint;
+    hint.container_type = AllocationType::freestyle;
+
+    EXPECT_CALL(*window_controller, modify(_, Truly([](miral::WindowSpecification const& spec)
+    {
+        return spec.depth_layer() && spec.depth_layer().value() == mir_depth_layer_always_on_top;
+    })));
+
+    ASSERT_NE(command_controller->create_container(info, hint), nullptr);
+}
+
+TEST_F(TwoOutputCommandControllerTest, FreestyleWindowOpenedFullscreenIsAbovePanels)
+{
+    miral::WindowSpecification requested;
+    requested.state() = mir_window_state_fullscreen;
+    miral::WindowInfo info(window, requested);
+
+    AllocationHint hint;
+    hint.container_type = AllocationType::freestyle;
+
+    EXPECT_CALL(*window_controller, modify(_, Truly([](miral::WindowSpecification const& spec)
+    {
+        return spec.depth_layer() && spec.depth_layer().value() == mir_depth_layer_above;
+    })));
+
+    ASSERT_NE(command_controller->create_container(info, hint), nullptr);
+}
+
+TEST_F(TwoOutputCommandControllerTest, FreestyleWindowOpenedFullscreenOnHiddenWorkspaceIsAbovePanels)
+{
+    miral::WindowSpecification requested;
+    requested.state() = mir_window_state_fullscreen;
+    miral::WindowInfo info(window, requested);
+
+    AllocationHint hint;
+    hint.container_type = AllocationType::freestyle;
+
+    // Adding a container to a hidden workspace hides its window.
+    ON_CALL(*workspace1, add_other_container(_, _)).WillByDefault([&](auto const&, bool)
+    {
+        miral::WindowSpecification hidden;
+        hidden.state() = mir_window_state_hidden;
+        info = miral::WindowInfo(window, hidden);
+    });
+    EXPECT_CALL(*window_controller, modify(_, Truly([](miral::WindowSpecification const& spec)
+    {
+        return spec.depth_layer() && spec.depth_layer().value() == mir_depth_layer_above;
+    })));
+
+    ASSERT_NE(command_controller->create_container(info, hint), nullptr);
+}
+
 // ---- toggle_floating ----
 
 TEST_F(TwoOutputCommandControllerTest, ToggleFloatingPinnedWindowTilesOntoFocusedWorkspace)

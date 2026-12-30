@@ -23,7 +23,6 @@ along with this program.  If not, see <http://www.gnu.org/licenses/>.
 #include "container_listener.h"
 #include "direction.h"
 #include "window_controller.h"
-#include "window_helpers.h"
 #include <mir/scene/surface.h>
 
 using namespace miracle;
@@ -35,32 +34,13 @@ FreestyleWindowContainer::FreestyleWindowContainer(
     std::shared_ptr<AbstractWorkspace> const& workspace,
     std::shared_ptr<Config> const& config,
     bool has_border) :
-    WindowContainer(compositor_state->next_container_id(), compositor_state->render_data_manager(), window_controller),
+    ToplevelContainer(compositor_state->next_container_id(), compositor_state->render_data_manager(), window_controller, config),
     window_controller { window_controller },
     compositor_state { compositor_state },
-    config { config },
     has_border_ { has_border },
     workspace_ { workspace }
 {
     associate_to_window(window);
-}
-
-void FreestyleWindowContainer::show()
-{
-    auto const w = window_;
-    auto restore = restore_result_;
-    restore_result_.reset();
-    if (restore)
-    {
-        window_controller->show(w, restore.value());
-        update_decorations(config->get_border_config().size, is_fullscreen());
-    }
-}
-
-void FreestyleWindowContainer::hide()
-{
-    auto const w = window_;
-    restore_result_ = window_controller->hide(w);
 }
 
 geom::Rectangle FreestyleWindowContainer::get_logical_area() const
@@ -92,52 +72,6 @@ std::weak_ptr<ParentContainer> FreestyleWindowContainer::get_parent() const
 
 void FreestyleWindowContainer::commit_changes()
 {
-    apply_pending_state(true);
-}
-
-void FreestyleWindowContainer::apply_pending_state(bool with_animations)
-{
-    auto const w = window_;
-
-    if (!next_state_)
-        return;
-
-    bool const entering_fullscreen = next_state_ == mir_window_state_fullscreen;
-    bool const leaving_fullscreen = window_controller->get_state(w) == mir_window_state_fullscreen;
-
-    if (entering_fullscreen || leaving_fullscreen)
-    {
-        for_each_observer([this](ContainerListener* observer)
-        {
-            observer->on_container_fullscreen(*this);
-        });
-    }
-
-    window_controller->change_state(w, next_state_.value());
-
-    if (entering_fullscreen || leaving_fullscreen)
-        update_decorations(config->get_border_config().size, entering_fullscreen);
-
-    next_state_.reset();
-
-    if (next_depth_layer_)
-    {
-        miral::WindowSpecification spec;
-        spec.depth_layer() = next_depth_layer_.value();
-        window_controller->modify(w, spec);
-        next_depth_layer_.reset();
-    }
-
-    auto const saved_area = pre_fullscreen_area_;
-    bool const restoring = !entering_fullscreen;
-
-    if (restoring && saved_area)
-    {
-        window_controller->set_rectangle(w, get_visible_area(), saved_area.value(), with_animations);
-        pre_fullscreen_area_.reset();
-    }
-
-    constrain();
 }
 
 void FreestyleWindowContainer::set_parent(std::shared_ptr<ParentContainer> const&)
@@ -164,32 +98,6 @@ void FreestyleWindowContainer::handle_ready()
 {
     update_decorations(config->get_border_config().size, is_fullscreen());
     window_controller->select_active_window(window_);
-}
-
-void FreestyleWindowContainer::handle_modify(miral::WindowSpecification const& specification, bool hidden)
-{
-    auto const w = window_;
-    auto mods = specification;
-    bool const was_fullscreen = is_fullscreen();
-    if (mods.state())
-    {
-        if (hidden)
-        {
-            // This container's workspace is not being rendered. Defer the state change
-            // until the container is shown again (via restore_result) so the workspace
-            // stays hidden; non-state modifications below are still applied immediately.
-            window_helpers::defer_state(restore_result_, mods.state().value(), mods.state().value());
-            window_helpers::reset_optional(mods.state());
-        }
-        else
-        {
-            window_controller->change_state(w, mods.state().value());
-        }
-    }
-    window_controller->modify(w, mods);
-
-    if (bool const fullscreen = is_fullscreen(); fullscreen != was_fullscreen)
-        update_decorations(config->get_border_config().size, fullscreen);
 }
 
 void FreestyleWindowContainer::handle_request_move(MirInputEvent const*)
@@ -257,36 +165,6 @@ bool FreestyleWindowContainer::set_size(std::optional<int> const& width, std::op
         height.value_or(area.size.height.as_int())
     };
     set_logical_area(area, true);
-    return true;
-}
-
-bool FreestyleWindowContainer::exit_fullscreen(bool with_animations)
-{
-    if (!is_fullscreen())
-        return false;
-
-    next_state_ = mir_window_state_restored;
-    next_depth_layer_ = mir_depth_layer_always_on_top;
-    apply_pending_state(with_animations);
-    return true;
-}
-
-bool FreestyleWindowContainer::toggle_fullscreen()
-{
-    {
-        if (is_fullscreen())
-        {
-            next_state_ = mir_window_state_restored;
-            next_depth_layer_ = mir_depth_layer_always_on_top;
-        }
-        else
-        {
-            pre_fullscreen_area_ = get_logical_area();
-            next_state_ = mir_window_state_fullscreen;
-            next_depth_layer_ = mir_depth_layer_above;
-        }
-    }
-    commit_changes();
     return true;
 }
 
@@ -358,9 +236,28 @@ bool FreestyleWindowContainer::is_focused() const
     return is_focused_;
 }
 
-bool FreestyleWindowContainer::is_fullscreen() const
+MirDepthLayer FreestyleWindowContainer::base_depth_layer() const
 {
-    return window_controller->get_state(window_) == mir_window_state_fullscreen;
+    return mir_depth_layer_always_on_top;
+}
+
+MirWindowState FreestyleWindowContainer::resolve_state(MirWindowState requested) const
+{
+    return requested;
+}
+
+bool FreestyleWindowContainer::can_fullscreen() const
+{
+    return true;
+}
+
+std::optional<geom::Rectangle> FreestyleWindowContainer::restorable_area() const
+{
+    return get_logical_area();
+}
+
+void FreestyleWindowContainer::adjust_geometry(miral::WindowSpecification&, MirWindowState, MirWindowState) const
+{
 }
 
 bool FreestyleWindowContainer::is_maximized() const
@@ -577,7 +474,7 @@ nlohmann::json FreestyleWindowContainer::to_json(bool) const
         { "floating_nodes",       std::vector<int>()                     },
         { "sticky",               false                                  },
         { "type",                 "floating_con"                         },
-        { "fullscreen_mode",      0                                      },
+        { "fullscreen_mode",      is_fullscreen() ? 1 : 0                },
         { "pid",                  app->process_id()                      },
         { "app_id",               win_info.application_id()              },
         { "visible",              true                                   },

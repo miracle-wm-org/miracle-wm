@@ -322,7 +322,9 @@ void WindowManagerToolsWindowController::set_user_data(
 void WindowManagerToolsWindowController::modify(
     miral::Window const& window, miral::WindowSpecification const& spec)
 {
-    tools.modify_window(window, spec);
+    auto placed = spec;
+    tools.place_and_size_for_state(placed, tools.info_for(window));
+    tools.modify_window(window, placed);
 }
 
 miral::WindowInfo& WindowManagerToolsWindowController::info_for(miral::Window const& window)

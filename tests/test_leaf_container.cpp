@@ -32,6 +32,7 @@ along with this program.  If not, see <http://www.gnu.org/licenses/>.
 #include "mock_window_controller.h"
 #include "mock_workspace.h"
 #include "stub_configuration.h"
+#include "window_specification_matchers.h"
 #include "gmock/gmock.h"
 #include <glm/gtc/matrix_transform.hpp>
 #include <gtest/gtest.h>
@@ -132,7 +133,7 @@ TEST_F(LeafContainerTest, SetsAndGetsLogicalAreaCorrectly)
 
 TEST_F(LeafContainerTest, SetsAndGetsStateCorrectly)
 {
-    EXPECT_CALL(*window_controller, change_state(::testing::_, MirWindowState::mir_window_state_fullscreen))
+    EXPECT_CALL(*window_controller, modify(::testing::_, test::has_state(mir_window_state_fullscreen)))
         .Times(1);
     leaf_container->set_state(MirWindowState::mir_window_state_fullscreen);
     leaf_container->commit_changes();
@@ -221,7 +222,8 @@ TEST_F(LeafContainerTest, HandleModifyWhileHiddenDefersStateUntilShown)
     spec.state() = mir_window_state_fullscreen;
 
     // While the workspace is hidden, no live state change (hence no clip/noclip) happens now.
-    EXPECT_CALL(*window_controller, change_state(testing::_, testing::_)).Times(0);
+    EXPECT_CALL(*window_controller, modify(testing::_, testing::_)).Times(testing::AnyNumber());
+    EXPECT_CALL(*window_controller, modify(testing::_, test::has_any_state())).Times(0);
     EXPECT_CALL(*window_controller, noclip(testing::_)).Times(0);
     leaf_container->handle_modify(spec, true);
 
@@ -258,6 +260,39 @@ TEST_F(LeafContainerTest, ClientStateChangeWhileHiddenTakesWindowOutOfFullscreen
 
     EXPECT_CALL(*window_controller, show(window, testing::Field(&RestoreResult::state, mir_window_state_restored))).Times(1);
     leaf_container->show();
+}
+
+TEST_F(LeafContainerTest, LeavingFullscreenReturnsToATileThatChanged)
+{
+    ON_CALL(*window_controller, get_state(testing::_))
+        .WillByDefault(testing::Return(mir_window_state_fullscreen));
+    geom::Rectangle const new_area {
+        { 400, 0   },
+        { 200, 300 }
+    };
+    leaf_container->set_logical_area(new_area);
+    leaf_container->commit_changes();
+
+    EXPECT_CALL(*window_controller, modify(testing::_, testing::Truly([&](miral::WindowSpecification const& spec)
+    {
+        return spec.top_left() == new_area.top_left && spec.size() == new_area.size;
+    }))).Times(1);
+    leaf_container->toggle_fullscreen();
+}
+
+TEST_F(LeafContainerTest, ClientCannotMoveOrResizeItsTile)
+{
+    ON_CALL(*window_controller, get_state(testing::_))
+        .WillByDefault(testing::Return(mir_window_state_restored));
+    EXPECT_CALL(*window_controller, modify(testing::_, testing::Truly([](miral::WindowSpecification const& spec)
+    {
+        return !spec.top_left() && !spec.size();
+    }))).Times(1);
+
+    miral::WindowSpecification spec;
+    spec.top_left() = geom::Point { 5, 5 };
+    spec.size() = geom::Size { 10, 10 };
+    leaf_container->handle_modify(spec, false);
 }
 
 TEST_F(LeafContainerTest, HandleModifyWhileHiddenSanitizesMaximizeToRestored)
@@ -924,7 +959,7 @@ TEST_F(LeafContainerTest, DragStartOnFullscreenWindowRestoresIt)
     ON_CALL(*window_controller, get_state(testing::_))
         .WillByDefault(testing::Return(mir_window_state_fullscreen));
 
-    EXPECT_CALL(*window_controller, change_state(testing::_, mir_window_state_restored))
+    EXPECT_CALL(*window_controller, modify(testing::_, test::has_state(mir_window_state_restored)))
         .Times(1);
 
     EXPECT_TRUE(leaf_container->drag_start());
@@ -951,7 +986,7 @@ TEST_F(LeafContainerTest, DragStartOnRestoredWindowDoesNotChangeState)
     ON_CALL(*window_controller, get_state(testing::_))
         .WillByDefault(testing::Return(mir_window_state_restored));
 
-    EXPECT_CALL(*window_controller, change_state(testing::_, testing::_))
+    EXPECT_CALL(*window_controller, modify(testing::_, test::has_any_state()))
         .Times(0);
 
     EXPECT_TRUE(leaf_container->drag_start());

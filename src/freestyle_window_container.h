@@ -18,19 +18,17 @@ along with this program.  If not, see <http://www.gnu.org/licenses/>.
 #ifndef MIRACLE_FREESTYLE_WINDOW_CONTAINER_H
 #define MIRACLE_FREESTYLE_WINDOW_CONTAINER_H
 
-#include "window_container.h"
-#include "window_controller.h"
+#include "toplevel_container.h"
 
 namespace miracle
 {
 class CompositorState;
-class Config;
 
 /// A container for non-tiled application windows such as dialogs, satellites,
 /// and utility windows. Unlike ShellComponentContainer, FreestyleWindowContainer
 /// is workspace-aware, focusable, and supports move/resize operations. If the
 /// window type warrants it (dialog or satellite), a border is rendered.
-class FreestyleWindowContainer : public WindowContainer
+class FreestyleWindowContainer : public ToplevelContainer
 {
 public:
     FreestyleWindowContainer(
@@ -41,8 +39,6 @@ public:
         std::shared_ptr<Config> const& config,
         bool has_border);
 
-    void show() override;
-    void hide() override;
     geom::Rectangle get_logical_area() const override;
     void set_logical_area(geom::Rectangle const& area, bool with_animations) override;
     geom::Rectangle get_visible_area() const override;
@@ -53,14 +49,11 @@ public:
     size_t get_min_height() const override;
     size_t get_min_width() const override;
     void handle_ready() override;
-    void handle_modify(miral::WindowSpecification const&, bool hidden) override;
     void handle_request_move(MirInputEvent const* input_event) override;
     void handle_raise() override;
     void on_focus_gained() override;
     bool resize(Direction direction, int pixels) override;
     bool set_size(std::optional<int> const& width, std::optional<int> const& height) override;
-    bool toggle_fullscreen() override;
-    bool exit_fullscreen(bool with_animations) override;
     void request_horizontal_layout() override;
     void request_vertical_layout() override;
     void toggle_layout(bool cycle_thru_all) override;
@@ -74,7 +67,6 @@ public:
     uint32_t animation_handle() const override;
     void animation_handle(uint32_t) override;
     bool is_focused() const override;
-    bool is_fullscreen() const override;
     bool is_floatable() const override { return true; }
     bool is_movable() const override { return true; }
     bool is_maximized() const;
@@ -102,19 +94,21 @@ public:
     bool can_animate() override;
     nlohmann::json to_json(bool is_workspace_visible) const override;
 
+protected:
+    MirDepthLayer base_depth_layer() const override;
+    MirWindowState resolve_state(MirWindowState requested) const override;
+    bool can_fullscreen() const override;
+    std::optional<geom::Rectangle> restorable_area() const override;
+    void adjust_geometry(
+        miral::WindowSpecification& mods, MirWindowState current, MirWindowState next) const override;
+
 private:
     void restore_from_maximize();
-    void apply_pending_state(bool with_animations);
 
     std::shared_ptr<WindowController> window_controller;
     std::shared_ptr<CompositorState> compositor_state;
-    std::shared_ptr<Config> config;
     bool has_border_;
     std::weak_ptr<AbstractWorkspace> workspace_;
-    std::optional<RestoreResult> restore_result_;
-    std::optional<MirWindowState> next_state_;
-    std::optional<geom::Rectangle> pre_fullscreen_area_;
-    std::optional<MirDepthLayer> next_depth_layer_;
     uint32_t handle_ = 0;
     bool is_focused_ = false;
     bool is_dragging_ = false;

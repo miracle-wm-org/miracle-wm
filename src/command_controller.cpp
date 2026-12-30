@@ -302,6 +302,12 @@ std::shared_ptr<WindowContainer> CommandController::create_container(miral::Wind
             || info.type() == mir_window_type_normal
             || info.type() == mir_window_type_freestyle);
 
+        // If a window is fullscreen at creation time, then it needs to be assigned the
+        // right depth layer right away.
+        auto const depth_layer = window_info.state() == mir_window_state_fullscreen
+            ? mir_depth_layer_above
+            : mir_depth_layer_always_on_top;
+
         container = std::make_shared<FreestyleWindowContainer>(
             window_info.window(),
             window_controller,
@@ -313,7 +319,7 @@ std::shared_ptr<WindowContainer> CommandController::create_container(miral::Wind
 
         spec.min_width() = mir::geometry::Width(0);
         spec.min_height() = mir::geometry::Height(0);
-        spec.depth_layer() = mir_depth_layer_always_on_top;
+        spec.depth_layer() = depth_layer;
 
         if (window_info.parent())
         {
