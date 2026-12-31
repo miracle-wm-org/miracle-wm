@@ -406,10 +406,10 @@ void IpcConnectionManager::on_mode_changed(WindowManagerMode mode)
     broadcast(IpcType::IPC_EVENT_MODE, to_string(mode_event_to_json(mode)));
 }
 
-void IpcConnectionManager::on_shutdown()
+void IpcConnectionManager::on_shutdown(ShutdownReason reason)
 {
     auto const response = to_string(json({
-        { "change", "exit" }
+        { "change", reason == ShutdownReason::restart ? "restart" : "exit" }
     }));
     // Sent synchronously rather than via [broadcast]: the main loop is on its way down
     // and may never drain another action.

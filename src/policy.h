@@ -34,6 +34,7 @@ along with this program.  If not, see <http://www.gnu.org/licenses/>.
 #include "resize_service.h"
 #include "scratchpad.h"
 #include "session_lock_observer.h"
+#include "shutdown_request.h"
 #include "window_allocation.h"
 #include "window_id_map.h"
 #include "window_manager_tools_window_controller.h"
@@ -83,7 +84,8 @@ public:
         std::shared_ptr<ConfigObserverRegistrar> const& config_observer_registrar,
         miral::Magnifier const& magnifier,
         std::shared_ptr<SamplerRegistry> const& sampler_registry,
-        std::shared_ptr<SessionLockObserverRegistrar> const& session_lock_observer_registrar);
+        std::shared_ptr<SessionLockObserverRegistrar> const& session_lock_observer_registrar,
+        std::shared_ptr<ShutdownRequest> const& shutdown_request);
     ~Policy() override;
 
     bool handle_keyboard_event(MirKeyboardEvent const* event) override;
@@ -140,6 +142,7 @@ private:
     std::shared_ptr<OutputListenerMultiplexer> output_listener;
     std::shared_ptr<ConfigObserverRegistrar> config_observer_registrar;
     std::shared_ptr<SessionLockObserverRegistrar> session_lock_observer_registrar;
+    std::shared_ptr<ShutdownRequest> shutdown_request;
     std::shared_ptr<Animator> animator;
     std::shared_ptr<PluginManager> plugin_manager;
     std::shared_ptr<WindowIdMap> window_id_map_;

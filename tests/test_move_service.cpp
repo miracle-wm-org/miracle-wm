@@ -43,6 +43,7 @@ class StubCommandControllerInterface : public CommandControllerInterface
 {
 public:
     void quit() override { }
+    void restart() override { }
 };
 
 class MoveServiceTest : public testing::Test

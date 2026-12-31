@@ -67,6 +67,8 @@ SESSION_TARGET="miracle-wm-session.target"
 SESSION_SHUTDOWN_TARGET="miracle-wm-session-shutdown.target"
 WITH_CLEANUP=1
 WATCH_SHUTDOWN=""
+CLEANUP_ONLY=""
+RESTARTING=""
 
 print_usage() {
     cat <<EOH
@@ -103,6 +105,11 @@ while [ $# -gt 0 ]; do
     # This is run from a transient systemd user unit (see below), not by users.
     --watch-shutdown)
         WATCH_SHUTDOWN=1 ;;
+    # Internal: tear down the session of a compositor that has already exited.
+    # This is run by miracle-wm-session before it restarts the compositor.
+    --cleanup)
+        CLEANUP_ONLY=1
+        RESTARTING=1 ;;
     -*)
         echo "Unexpected option: $1" 1>&2
         print_usage
@@ -142,7 +149,16 @@ session_is_alive() {
 # A service activation that systemd cancels while the session stops stays
 # pending in dbus-daemon for up to service_start_timeout. On a quick re-login
 # the bus is reused, and the service (e.g. a portal backend) never starts.
+#
+# This must not happen when the compositor is restarting, as the login session
+# lives on. GDM's session process (gdm-wayland-session) is terminated when it
+# loses its connection to the bus, and it takes the whole session down with it.
+# The next setup starts the failed portal backends by itself instead.
 restart_session_bus() {
+    if [ -n "$RESTARTING" ]; then
+        return
+    fi
+
     # Not every setup runs the session bus as a user unit.
     if ! systemctl --user -q is-active dbus.service; then
         return
@@ -157,15 +173,45 @@ restart_session_bus() {
     systemctl --user restart dbus.service
 }
 
-# Stop the session target and unset the variables, but only if this
-# compositor still owns the session. Another compositor may have taken it
-# over in the meantime (see the stale session handling below), in which case
-# tearing it down would break that session.
-session_cleanup() {
-    if [ -n "$OWN_SOCKET" ] && [ "$(owning_session_socket)" != "$OWN_SOCKET" ]; then
-        echo "Session is owned by another compositor; skipping cleanup"
-        return
+# Print the portal backends that failed, which they do when they lose their
+# display. Only units that own a bus name are of interest.
+failed_portals() {
+    systemctl --user list-units --state=failed --plain --no-legend 'xdg-desktop-portal-*.service' 2>/dev/null |
+        while read -r _unit _; do
+            if [ -n "$(systemctl --user show --property=BusName --value "$_unit")" ]; then
+                printf '%s\n' "$_unit"
+            fi
+        done
+}
+
+# Wait until the compositor exits, and find out whether it is about to be
+# started again. This also returns if the compositor dies without sending the
+# event, since the socket gets closed.
+wait_for_shutdown() {
+    case "$(miraclemsg -r -t subscribe '["shutdown"]' 2>/dev/null)" in
+    *'"restart"'*)
+        RESTARTING=1 ;;
+    esac
+}
+
+# Setting up and tearing down a session both take many steps, and the cleanup
+# for one compositor may overlap with the setup for the next one (on a restart
+# or a quick re-login). Without a lock, the cleanup could see that it owns the
+# session, and then unset the variables that the new compositor has imported
+# since. The lock is released when this process exits, if not before.
+lock_session() {
+    if [ -d "$XDG_RUNTIME_DIR" ] && hash flock 2>/dev/null; then
+        exec 9>"$XDG_RUNTIME_DIR/miracle-wm-session.lock"
+        flock 9
     fi
+}
+
+unlock_session() {
+    exec 9>&-
+}
+
+# Stop the session target and unset the variables. The session must be locked.
+teardown_session() {
     systemctl --user start --job-mode=replace-irreversibly "$SESSION_SHUTDOWN_TARGET"
     if [ -n "$VARIABLES" ]; then
         # shellcheck disable=SC2086
@@ -174,14 +220,39 @@ session_cleanup() {
     restart_session_bus
 }
 
+# Tear down the session, but only if this compositor still owns it. Another
+# compositor may have taken it over in the meantime (see the stale session
+# handling below), in which case tearing it down would break that session.
+session_cleanup() {
+    lock_session
+    if [ -n "$OWN_SOCKET" ] && [ "$(owning_session_socket)" != "$OWN_SOCKET" ]; then
+        echo "Session is owned by another compositor; skipping cleanup"
+    else
+        teardown_session
+    fi
+    unlock_session
+}
+
 if [ -n "$WATCH_SHUTDOWN" ]; then
     VARIABLES="$MIRACLE_WM_SESSION_VARIABLES"
-    # Wait until the compositor exits. This also returns if the compositor dies
-    # without sending the event, since the socket gets closed.
-    miraclemsg -t subscribe '["shutdown"]' >/dev/null 2>&1
+    wait_for_shutdown
     session_cleanup
     exit 0
 fi
+
+if [ -n "$CLEANUP_ONLY" ]; then
+    # This waits for a cleanup that is already underway. If that one got to it
+    # first, then nobody owns the session anymore and there is nothing to do.
+    lock_session
+    PREVIOUS_SOCKET="$(owning_session_socket)"
+    if [ -n "$PREVIOUS_SOCKET" ] && ! session_is_alive "$PREVIOUS_SOCKET"; then
+        teardown_session
+    fi
+    exit 0
+fi
+
+# Hold the lock until this compositor owns the session.
+lock_session
 
 # Check if another Miracle session is already active.
 #
@@ -213,12 +284,23 @@ if hash dbus-update-activation-environment 2>/dev/null; then
     dbus-update-activation-environment --systemd ${VARIABLES:- --all}
 fi
 
+FAILED_PORTALS="$(failed_portals)"
+
 # reset failed state of all user units
 systemctl --user reset-failed
 
 # shellcheck disable=SC2086
 systemctl --user import-environment $VARIABLES
 systemctl --user start "$SESSION_TARGET"
+unlock_session
+
+# If the session bus outlived the previous compositor, then the activation of a
+# portal backend may still be stuck (see restart_session_bus). The bus would not
+# ask systemd to start it again, but it is content once the service shows up.
+if [ -n "$FAILED_PORTALS" ]; then
+    # shellcheck disable=SC2086
+    systemctl --user start --no-block $FAILED_PORTALS
+fi
 
 # Under classic snap confinement, the script resolves to the host's
 # python, which cannot see the dbus-next and tenacity modules bundled in the
@@ -262,7 +344,6 @@ fi
 
 # Fall back to waiting in this process if the transient unit is unavailable.
 trap session_cleanup INT TERM
-# wait until the compositor exits
-miraclemsg -t subscribe '["shutdown"]'
+wait_for_shutdown
 # run cleanup handler on normal exit
 session_cleanup

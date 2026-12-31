@@ -18,9 +18,10 @@ def _pipe_to_file(pipe, log_file):
 
 
 class Server:
-    def __init__(self, ipc: str, wayland: str) -> None:
+    def __init__(self, ipc: str, wayland: str, process: Popen) -> None:
         self.ipc = ipc
         self.wayland = wayland
+        self.process = process
 
     def open_app(self, command: str):
         path = os.environ.get("PATH", "") + ":/usr/games"
@@ -84,7 +85,7 @@ def server(request):
 
     threading.Thread(target=_pipe_to_file, args=(process.stdout, log_file), daemon=True).start()
 
-    yield Server(socket, env["WAYLAND_DISPLAY"])
+    yield Server(socket, env["WAYLAND_DISPLAY"], process)
 
     process.terminate()
     process.wait()

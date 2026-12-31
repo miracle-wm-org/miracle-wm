@@ -71,18 +71,29 @@ namespace
 class MirRunnerCommandControllerInterface : public CommandControllerInterface
 {
 public:
-    explicit MirRunnerCommandControllerInterface(std::shared_ptr<mir::MainLoop> const& main_loop) :
-        main_loop { main_loop }
+    MirRunnerCommandControllerInterface(
+        std::shared_ptr<mir::MainLoop> const& main_loop,
+        std::shared_ptr<ShutdownRequest> const& shutdown_request) :
+        main_loop { main_loop },
+        shutdown_request { shutdown_request }
     {
     }
 
     void quit() override
     {
+        shutdown_request->request(ShutdownReason::exit);
+        main_loop->stop();
+    }
+
+    void restart() override
+    {
+        shutdown_request->request(ShutdownReason::restart);
         main_loop->stop();
     }
 
 private:
     std::shared_ptr<mir::MainLoop> main_loop;
+    std::shared_ptr<ShutdownRequest> shutdown_request;
 };
 
 /// Times the grace period of disconnected outputs on Mir's main loop.
@@ -359,13 +370,15 @@ Policy::Policy(
     std::shared_ptr<ConfigObserverRegistrar> const& config_observer_registrar,
     miral::Magnifier const& magnifier,
     std::shared_ptr<SamplerRegistry> const& sampler_registry,
-    std::shared_ptr<SessionLockObserverRegistrar> const& session_lock_observer_registrar) :
+    std::shared_ptr<SessionLockObserverRegistrar> const& session_lock_observer_registrar,
+    std::shared_ptr<ShutdownRequest> const& shutdown_request) :
     tools { tools },
     config { config },
     state { state },
     output_listener { output_listener },
     config_observer_registrar { config_observer_registrar },
     session_lock_observer_registrar { session_lock_observer_registrar },
+    shutdown_request { shutdown_request },
     animator(std::make_shared<Animator>()),
     plugin_manager(load_plugin_manager()),
     window_id_map_(std::make_shared<WindowIdMap>()),
@@ -393,7 +406,7 @@ Policy::Policy(
     command_controller(std::make_shared<CommandController>(
         config, state, window_controller,
         workspace_manager, mode_observer_registrar,
-        std::make_unique<MirRunnerCommandControllerInterface>(server.the_main_loop()), scratchpad_, output_manager, animator, shell_application_manager, window_observer_registrar, self, plugin_manager)),
+        std::make_unique<MirRunnerCommandControllerInterface>(server.the_main_loop(), shutdown_request), scratchpad_, output_manager, animator, shell_application_manager, window_observer_registrar, self, plugin_manager)),
     drag_and_drop_service(std::make_unique<DragAndDropService>(command_controller, config, output_manager)),
     move_service(std::make_unique<MoveService>(command_controller, config, output_manager)),
     resize_service(std::make_unique<ResizeService>(command_controller, config, state, output_manager)),
@@ -444,14 +457,14 @@ Policy::Policy(
     {
         // If an exception occurs, send out the shutdown event to all clients
         // in case we're crashing. This will ensure that they teardown their
-        // systemd sessions appropriately, if necessary.
-        ipc_connection_manager->on_shutdown();
+        // systemd sessions appropriately, if necessary. A crash is never a restart.
+        ipc_connection_manager->on_shutdown(ShutdownReason::exit);
     });
 }
 
 Policy::~Policy()
 {
-    ipc_connection_manager->on_shutdown();
+    ipc_connection_manager->on_shutdown(shutdown_request->reason());
     animator_loop->stop();
     workspace_observer_registrar->unregister_interest(ipc_connection_manager.get());
     workspace_observer_registrar->unregister_interest(self.get());

@@ -56,6 +56,7 @@ namespace test
         MOCK_METHOD(bool, try_select_toggle, (std::vector<ContainerScope> const&), (override));
         MOCK_METHOD(bool, try_close_window, (std::vector<ContainerScope> const&), (override));
         MOCK_METHOD(bool, quit, (), (override));
+        MOCK_METHOD(bool, restart, (), (override));
         MOCK_METHOD(bool, try_toggle_fullscreen, (std::vector<ContainerScope> const&), (override));
         MOCK_METHOD(bool, select_workspace, (int, bool), (override));
         MOCK_METHOD(bool, select_workspace_by_id, (uint32_t, bool), (override));

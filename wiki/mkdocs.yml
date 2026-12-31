@@ -112,6 +112,7 @@ nav:
       - ipc/commands/rename.md
       - ipc/commands/gaps.md
       - ipc/commands/scratchpad.md
+      - ipc/commands/restart.md
       - ipc/commands/debug.md
       - ipc/commands/nop.md
     - Events:

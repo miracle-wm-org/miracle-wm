@@ -893,6 +893,15 @@ bool CommandController::quit()
     return true;
 }
 
+bool CommandController::restart()
+{
+    if (state->mode() == WindowManagerMode::locked)
+        return false;
+
+    interface->restart();
+    return true;
+}
+
 bool CommandController::try_toggle_fullscreen(std::vector<ContainerScope> const& scope)
 {
     if (state->mode() != WindowManagerMode::normal)

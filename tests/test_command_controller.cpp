@@ -50,7 +50,11 @@ using namespace testing;
 class StubCommandControllerInterface : public CommandControllerInterface
 {
 public:
-    void quit() override { }
+    void quit() override { quit_count++; }
+    void restart() override { restart_count++; }
+
+    int quit_count = 0;
+    int restart_count = 0;
 };
 
 std::unique_ptr<NiceMock<test::MockOutputFactory>> create_output_factory(std::shared_ptr<AbstractOutput> const& output)
@@ -65,6 +69,12 @@ class CommandControllerTest : public Test
 {
 public:
     CommandControllerTest() :
+        CommandControllerTest(std::make_unique<StubCommandControllerInterface>())
+    {
+    }
+
+    explicit CommandControllerTest(std::unique_ptr<StubCommandControllerInterface> stub_interface) :
+        interface(stub_interface.get()),
         output_manager(std::make_shared<OutputManager>(create_output_factory(output), std::make_unique<test::StubOutputReassignmentScheduler>())),
         config(std::make_shared<NiceMock<test::MockConfig>>()),
         window_controller(std::make_shared<NiceMock<test::MockWindowController>>()),
@@ -76,7 +86,7 @@ public:
             window_controller,
             workspace_manager,
             mode_observer_registrar,
-            std::make_unique<StubCommandControllerInterface>(),
+            std::move(stub_interface),
             scratchpad,
             output_manager,
             nullptr,
@@ -88,6 +98,8 @@ public:
         Mock::AllowLeak(output.get());
     }
 
+    /// Owned by [command_controller].
+    StubCommandControllerInterface* interface;
     std::shared_ptr<NiceMock<test::MockOutput>> output = std::make_shared<NiceMock<test::MockOutput>>();
     std::shared_ptr<OutputManager> output_manager;
     std::shared_ptr<test::MockConfig> config;
@@ -545,6 +557,21 @@ TEST_F(CommandControllerTest, CannotQuitWhileLocked)
 {
     command_controller->lock();
     EXPECT_FALSE(command_controller->quit());
+    EXPECT_EQ(interface->quit_count, 0);
+}
+
+TEST_F(CommandControllerTest, CannotRestartWhileLocked)
+{
+    command_controller->lock();
+    EXPECT_FALSE(command_controller->restart());
+    EXPECT_EQ(interface->restart_count, 0);
+}
+
+TEST_F(CommandControllerTest, RestartRestartsRatherThanQuits)
+{
+    EXPECT_TRUE(command_controller->restart());
+    EXPECT_EQ(interface->restart_count, 1);
+    EXPECT_EQ(interface->quit_count, 0);
 }
 
 TEST_F(CommandControllerTest, CannotReloadConfigWhileLocked)
