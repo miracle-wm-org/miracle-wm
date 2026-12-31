@@ -47,6 +47,8 @@ along with this program.  If not, see <http://www.gnu.org/licenses/>.
 using namespace miracle;
 using namespace testing;
 
+namespace
+{
 class StubCommandControllerInterface : public CommandControllerInterface
 {
 public:
@@ -56,6 +58,7 @@ public:
     int quit_count = 0;
     int restart_count = 0;
 };
+}
 
 std::unique_ptr<NiceMock<test::MockOutputFactory>> create_output_factory(std::shared_ptr<AbstractOutput> const& output)
 {

@@ -26,6 +26,7 @@ along with this program.  If not, see <http://www.gnu.org/licenses/>.
 #include "parent_container.h"
 #include "policy.h"
 #include "render/sampler_registry.h"
+#include "shutdown_request.h"
 #include "stub_configuration.h"
 #include "vertical_display_configuration_policy.h"
 
@@ -107,7 +108,8 @@ public:
                 std::make_shared<ConfigObserverRegistrar>(),
                 miral::Magnifier(),
                 std::make_shared<SamplerRegistry>(config),
-                std::make_shared<SessionLockObserverRegistrar>());
+                std::make_shared<SessionLockObserverRegistrar>(),
+                std::make_shared<ShutdownRequest>());
         };
     }
 
@@ -146,7 +148,8 @@ public:
                 std::make_shared<ConfigObserverRegistrar>(),
                 miral::Magnifier(),
                 std::make_shared<SamplerRegistry>(config),
-                std::make_shared<SessionLockObserverRegistrar>());
+                std::make_shared<SessionLockObserverRegistrar>(),
+                std::make_shared<ShutdownRequest>());
         };
     }
 
@@ -184,7 +187,8 @@ public:
                 std::make_shared<ConfigObserverRegistrar>(),
                 miral::Magnifier(),
                 std::make_shared<SamplerRegistry>(config),
-                std::make_shared<SessionLockObserverRegistrar>());
+                std::make_shared<SessionLockObserverRegistrar>(),
+                std::make_shared<ShutdownRequest>());
         };
     }
 
@@ -1147,7 +1151,8 @@ public:
                 std::make_shared<ConfigObserverRegistrar>(),
                 miral::Magnifier(),
                 std::make_shared<SamplerRegistry>(config),
-                std::make_shared<SessionLockObserverRegistrar>());
+                std::make_shared<SessionLockObserverRegistrar>(),
+                std::make_shared<ShutdownRequest>());
             policy_ptr = policy.get();
             return policy;
         };
@@ -1260,7 +1265,8 @@ public:
                 std::make_shared<ConfigObserverRegistrar>(),
                 miral::Magnifier(),
                 std::make_shared<SamplerRegistry>(config),
-                std::make_shared<SessionLockObserverRegistrar>());
+                std::make_shared<SessionLockObserverRegistrar>(),
+                std::make_shared<ShutdownRequest>());
         };
     }
 
