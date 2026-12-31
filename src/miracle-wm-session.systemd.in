@@ -1,3 +1,54 @@
 #!/bin/sh
-systemd-cat --identifier=miracle-wm @CMAKE_INSTALL_FULL_BINDIR@/miracle-wm \
-    --systemd-session-configure=@CMAKE_INSTALL_FULL_LIBEXECDIR@/miracle-wm-session-setup
+#
+# Run miracle as a systemd user session for the length of the login session.
+#
+# miracle exits with RESTART_EXIT_CODE when it is asked to restart (e.g. with
+# `miraclemsg restart`), in which case it is started again once it is gone.
+# With any other exit code, the session ends.
+
+# Keep this in sync with src/shutdown_request.h.
+RESTART_EXIT_CODE=75
+
+pid=""
+stopping=""
+
+stop() {
+    stopping=1
+    [ -z "$pid" ] || kill -TERM "$pid" 2>/dev/null
+}
+
+# The body is a function so that the shell has read all of it up front, as an
+# upgrade may replace this file while the session is running.
+main() {
+    # The display manager may only signal this script, so pass it on. An
+    # interrupt from the terminal reaches miracle by itself.
+    trap stop TERM HUP
+    trap 'stopping=1' INT
+
+    while :; do
+        systemd-cat --identifier=miracle-wm @CMAKE_INSTALL_FULL_BINDIR@/miracle-wm \
+            --systemd-session-configure=@CMAKE_INSTALL_FULL_LIBEXECDIR@/miracle-wm-session-setup &
+        pid=$!
+
+        # A signal interrupts `wait` while miracle is still shutting down.
+        while :; do
+            wait "$pid"
+            exit_code=$?
+            kill -0 "$pid" 2>/dev/null || break
+        done
+        pid=""
+
+        if [ "$exit_code" -ne "$RESTART_EXIT_CODE" ] || [ -n "$stopping" ]; then
+            exit "$exit_code"
+        fi
+
+        # Finish tearing down the systemd session before starting the next one.
+        # The compositor's own cleanup runs in the background and could
+        # otherwise pull the new session out from under itself.
+        PATH="@CMAKE_INSTALL_FULL_BINDIR@:$PATH" systemd-cat --identifier=miracle-wm \
+            @CMAKE_INSTALL_FULL_LIBEXECDIR@/miracle-wm-session-setup --cleanup
+        [ -z "$stopping" ] || exit 0
+    done
+}
+
+main "$@"

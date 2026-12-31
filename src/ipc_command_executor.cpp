@@ -197,6 +197,12 @@ std::vector<IpcValidationResult> IpcCommandExecutor::process_commands(IpcParseRe
             command_controller->quit();
             result.push_back(IpcValidationResult::create_success());
             break;
+        case IpcCommandType::restart:
+            if (command_controller->restart())
+                result.push_back(IpcValidationResult::create_success());
+            else
+                result.push_back(IpcValidationResult::create_failure("Unable to restart", false));
+            break;
         case IpcCommandType::input:
             result.push_back(process_input(command, parse_result));
             break;

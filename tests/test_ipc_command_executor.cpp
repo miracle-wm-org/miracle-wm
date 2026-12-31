@@ -45,17 +45,43 @@ TEST_F(IpcCommandExecutorTest, CommandsAreRefusedWhileLocked)
     IpcParseResult parse_result;
     parse_result.commands.push_back(IpcCommand(IpcCommandType::exec, "exec ls", {}, { "ls" }));
     parse_result.commands.push_back(IpcCommand(IpcCommandType::exit, "exit", {}, {}));
+    parse_result.commands.push_back(IpcCommand(IpcCommandType::restart, "restart", {}, {}));
 
     EXPECT_CALL(*launcher, launch(_)).Times(0);
     EXPECT_CALL(*controller, quit()).Times(0);
+    EXPECT_CALL(*controller, restart()).Times(0);
     auto const validation_result = executor.process(parse_result);
-    ASSERT_THAT(validation_result.size(), Eq(2));
+    ASSERT_THAT(validation_result.size(), Eq(3));
     for (auto const& result : validation_result)
     {
         EXPECT_FALSE(result.success);
         EXPECT_FALSE(result.parse_error);
         EXPECT_THAT(result.error, Eq("The session is locked"));
     }
+}
+
+TEST_F(IpcCommandExecutorTest, RestartRestartsTheCompositor)
+{
+    IpcParseResult parse_result;
+    parse_result.commands.push_back(IpcCommand(IpcCommandType::restart, "restart", {}, {}));
+
+    EXPECT_CALL(*controller, quit()).Times(0);
+    EXPECT_CALL(*controller, restart()).WillOnce(Return(true));
+    auto const validation_result = executor.process(parse_result);
+    ASSERT_THAT(validation_result.size(), Eq(1));
+    EXPECT_TRUE(validation_result[0].success);
+}
+
+TEST_F(IpcCommandExecutorTest, RestartFailsWhenTheControllerRefuses)
+{
+    IpcParseResult parse_result;
+    parse_result.commands.push_back(IpcCommand(IpcCommandType::restart, "restart", {}, {}));
+
+    EXPECT_CALL(*controller, restart()).WillOnce(Return(false));
+    auto const validation_result = executor.process(parse_result);
+    ASSERT_THAT(validation_result.size(), Eq(1));
+    EXPECT_FALSE(validation_result[0].success);
+    EXPECT_FALSE(validation_result[0].parse_error);
 }
 
 TEST_F(IpcCommandExecutorTest, ForWindowRulesStillApplyWhileLocked)

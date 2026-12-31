@@ -26,14 +26,17 @@ From the root of the project:
 ```sh
 cd session
 cp usr/lib/systemd/user/*.target /usr/lib/systemd/user/   # or $XDG_CONFIG_HOME/systemd/user/ or ~/.config/systemd/user
-cp usr/bin/libexec/miracle-wm-session-setup /usr/local/libexec/miracle-wm/miracle-wm-session-setup
+cp usr/bin/libexec/miracle-wm-session-setup.in /usr/local/libexec/miracle-wm/miracle-wm-session-setup
 ```
 
-Then, in `/usr/local/bin/miracle-wm-session` (or wherever you have it), you should paste the following:
+Then, copy `src/miracle-wm-session.systemd.in` to `/usr/local/bin/miracle-wm-session` (or wherever you
+have it), filling in the paths and making it executable:
 
 ```sh
-#!/bin/sh
-systemd-cat --identifier=miracle-wm miracle-wm --systemd-session-configure=/usr/local/libexec/miracle-wm/miracle-wm-session-setup
+sed -e 's|@CMAKE_INSTALL_FULL_BINDIR@|/usr/local/bin|g' \
+    -e 's|@CMAKE_INSTALL_FULL_LIBEXECDIR@|/usr/local/libexec/miracle-wm|g' \
+    ../src/miracle-wm-session.systemd.in > /usr/local/bin/miracle-wm-session
+chmod +x /usr/local/bin/miracle-wm-session
 ```
 
 Finally, log out and log back into miracle. Once running, try to run:

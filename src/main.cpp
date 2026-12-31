@@ -28,10 +28,12 @@ along with this program.  If not, see <http://www.gnu.org/licenses/>.
 #include "render/renderer.h"
 #include "render/sampler_registry.h"
 #include "session_lock_observer.h"
+#include "shutdown_request.h"
 #include "version.h"
 #include "wlr-ouput-management-unstable-v1.h"
 #include "wlr-output-management-unstable-v1_wrapper.h"
 
+#include <cstdlib>
 #include <mir/log.h>
 #include <mir/renderer/gl/gl_surface.h>
 #include <miral/cursor_scale.h>
@@ -67,7 +69,8 @@ public:
         std::shared_ptr<miracle::ConfigObserverRegistrar> const& config_observer_registrar,
         Magnifier const& magnifier,
         std::shared_ptr<miracle::SamplerRegistry> const& sampler_registry,
-        std::shared_ptr<miracle::SessionLockObserverRegistrar> const& session_lock_observer_registrar) :
+        std::shared_ptr<miracle::SessionLockObserverRegistrar> const& session_lock_observer_registrar,
+        std::shared_ptr<miracle::ShutdownRequest> const& shutdown_request) :
         launcher(launcher),
         config(config),
         compositor_state(compositor_state),
@@ -76,7 +79,8 @@ public:
         config_observer_registrar(config_observer_registrar),
         magnifier(magnifier),
         sampler_registry(sampler_registry),
-        session_lock_observer_registrar(session_lock_observer_registrar)
+        session_lock_observer_registrar(session_lock_observer_registrar),
+        shutdown_request(shutdown_request)
     {
     }
 
@@ -84,7 +88,7 @@ public:
     {
         config->operator()(server);
         auto policy = add_window_manager_policy<miracle::Policy>(
-            "tiling", server, launcher, config, compositor_state, output_listener, display_config, config_observer_registrar, magnifier, sampler_registry, session_lock_observer_registrar);
+            "tiling", server, launcher, config, compositor_state, output_listener, display_config, config_observer_registrar, magnifier, sampler_registry, session_lock_observer_registrar, shutdown_request);
         options = std::make_shared<WindowManagerOptions>(std::initializer_list<WindowManagerOption> { policy });
         options->operator()(server);
     }
@@ -100,6 +104,7 @@ private:
     Magnifier magnifier;
     std::shared_ptr<miracle::SamplerRegistry> sampler_registry;
     std::shared_ptr<miracle::SessionLockObserverRegistrar> session_lock_observer_registrar;
+    std::shared_ptr<miracle::ShutdownRequest> shutdown_request;
 };
 
 int main(int argc, char const* argv[])
@@ -110,6 +115,7 @@ int main(int argc, char const* argv[])
     auto output_listener = std::make_shared<miracle::OutputListenerMultiplexer>();
     auto display_config = std::make_shared<miracle::DisplayConfig>();
     auto session_lock_observer_registrar = std::make_shared<miracle::SessionLockObserverRegistrar>();
+    auto const shutdown_request = std::make_shared<miracle::ShutdownRequest>();
 
     ExternalClientLauncher external_client_launcher;
     InputConfiguration input_configuration;
@@ -268,8 +274,8 @@ int main(int argc, char const* argv[])
         }
     };
 
-    return runner.run_with(
-        { PolicyLoader(external_client_launcher, config, compositor_state, output_listener, display_config, config_observer_registrar, magnifier, sampler_registry, session_lock_observer_registrar),
+    auto const exit_code = runner.run_with(
+        { PolicyLoader(external_client_launcher, config, compositor_state, output_listener, display_config, config_observer_registrar, magnifier, sampler_registry, session_lock_observer_registrar, shutdown_request),
             SessionLockListener(
                 [session_lock_observer_registrar]
     {
@@ -299,4 +305,8 @@ int main(int argc, char const* argv[])
     {
         return std::make_unique<miracle::Renderer>(std::move(rendering_provider), std::move(surface), config, compositor_state, sampler_registry);
     }) });
+
+    if (exit_code == EXIT_SUCCESS && shutdown_request->reason() == miracle::ShutdownReason::restart)
+        return miracle::RESTART_EXIT_CODE;
+    return exit_code;
 }

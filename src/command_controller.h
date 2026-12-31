@@ -81,6 +81,7 @@ public:
     bool try_select_toggle(std::vector<ContainerScope> const& scope) override;
     bool try_close_window(std::vector<ContainerScope> const& scope) override;
     bool quit() override;
+    bool restart() override;
     bool try_toggle_fullscreen(std::vector<ContainerScope> const& scope) override;
     bool select_workspace(int number, bool allow_back_and_forth) override;
     bool select_workspace_by_id(uint32_t id, bool animate) override;

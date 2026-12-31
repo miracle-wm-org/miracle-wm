@@ -113,6 +113,7 @@ public:
     virtual bool try_select_toggle(std::vector<ContainerScope> const& scope) = 0;
     virtual bool try_close_window(std::vector<ContainerScope> const& scope) = 0;
     virtual bool quit() = 0;
+    virtual bool restart() = 0;
     virtual bool try_toggle_fullscreen(std::vector<ContainerScope> const& scope) = 0;
     virtual bool select_workspace(int number, bool allow_back_and_forth) = 0;
     /// Focus the workspace with the given \p id, wherever it lives.
@@ -229,6 +230,7 @@ class CommandControllerInterface
 public:
     virtual ~CommandControllerInterface() = default;
     virtual void quit() = 0;
+    virtual void restart() = 0;
 };
 
 }

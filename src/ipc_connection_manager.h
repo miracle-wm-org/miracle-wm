@@ -23,6 +23,7 @@ along with this program.  If not, see <http://www.gnu.org/licenses/>.
 #include "ipc_message_handler.h"
 #include "mode_observer.h"
 #include "output_listener.h"
+#include "shutdown_request.h"
 #include "window_observer.h"
 #include "workspace_observer.h"
 #include <atomic>
@@ -70,7 +71,7 @@ public:
     void on_workspace_area_changed(uint32_t) override { }
     void on_config_changed(Config const&) override;
     void on_mode_changed(WindowManagerMode mode) override;
-    void on_shutdown();
+    void on_shutdown(ShutdownReason reason);
     void on_window_created(Container const&) override;
     void on_window_closed(Container const&) override;
     void on_window_focused(Container const&) override;

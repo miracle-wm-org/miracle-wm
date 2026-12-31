@@ -83,4 +83,5 @@ The following are unimplemented, but may be implemented in the future:
 - [rename](./commands/rename.md)
 - [gaps](./commands/gaps.md)
 - [scratchpad](./commands/scratchpad.md)
+- [restart](./commands/restart.md)
 - [nop](./commands/nop.md);
