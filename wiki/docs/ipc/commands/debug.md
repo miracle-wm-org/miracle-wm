@@ -3,7 +3,7 @@ Toggles the **debug overlay** — a transparent, always-on-top client that draws
 debugging information on top of every window. It is intended for diagnosing layout, clipping
 and focus issues at runtime without reading the logs.
 
-The overlay is the bundled `miracle-wm-debug-overlay` client (a GTK4 + `gtk4-layer-shell`
+The overlay is the bundled `miracle-client-debug-overlay` client (a GTK4 + `gtk4-layer-shell`
 application). It is launched the first time you toggle it on and terminated when you toggle
 it off.
 

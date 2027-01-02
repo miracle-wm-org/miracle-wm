@@ -26,7 +26,7 @@ using namespace miracle;
 
 namespace
 {
-char const* const DEFAULT_ERROR_REPORTER = "miracle-wm-basic-error-reporter";
+char const* const DEFAULT_ERROR_REPORTER = "miracle-client-error-reporter";
 }
 
 ErrorReporterController::ErrorReporterController(

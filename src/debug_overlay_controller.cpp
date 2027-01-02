@@ -26,7 +26,7 @@ using namespace miracle;
 
 namespace
 {
-char const* const DEFAULT_DEBUG_OVERLAY = "miracle-wm-debug-overlay";
+char const* const DEFAULT_DEBUG_OVERLAY = "miracle-client-debug-overlay";
 }
 
 DebugOverlayController::DebugOverlayController(
