@@ -252,7 +252,7 @@ public:
             std::chrono::nanoseconds { 0 },
             mir_input_event_modifier_none,
             action,
-            action == mir_pointer_action_button_down ? mir_pointer_button_primary : MirPointerButtons { 0 },
+            action == mir_pointer_action_button_down ? MirPointerButtons { mir_pointer_button_primary } : MirPointerButtons { 0 },
             position,
             {},
             mir_pointer_axis_source_none,
