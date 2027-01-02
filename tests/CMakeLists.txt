@@ -68,6 +68,7 @@ set(SOURCES
     test_display_config.cpp
     test_shutdown_request.cpp
     test_geometry_helpers.cpp
+    test_systemd_helpers.cpp
     stub_configuration.h
     stub_surface.h
     stub_window_controller.h

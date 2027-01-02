@@ -45,7 +45,10 @@ startup_apps:
 :   **type:** Boolean  
     **Default:** `false`
 
-    If `true`, the application will be started with `systemd-run --user --property Restart=on-failure <COMMAND>`.
+    If `true`, the application will be started with `systemd-run --user --scope <COMMAND>`.
+
+    If no systemd user session is available, the application is launched without systemd
+    and a warning is logged.
 
 ## Default
 ```yaml
