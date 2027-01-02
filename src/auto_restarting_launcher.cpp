@@ -18,6 +18,7 @@ along with this program.  If not, see <http://www.gnu.org/licenses/>.
 #define MIR_LOG_COMPONENT "AutoRestartingLauncher"
 #include "auto_restarting_launcher.h"
 #include "miracle/cpp/file_helpers.h"
+#include "systemd_helpers.h"
 #include <mir/log.h>
 #include <miral/runner.h>
 #include <sys/wait.h>
@@ -58,15 +59,17 @@ void AutoRestartingLauncher::launch(miracle::StartupApp const& cmd)
 {
     std::lock_guard lock { mutex };
     pid_t pid;
-    if (cmd.in_systemd_scope)
+    bool const use_systemd = cmd.in_systemd_scope && is_systemd_user_session_available();
+    if (cmd.in_systemd_scope && !use_systemd)
+    {
+        mir::log_warning(
+            "No systemd user session is available, falling back to launching without systemd: %s",
+            cmd.command.c_str());
+    }
+
+    if (use_systemd)
     {
         std::vector<std::string> result = { "systemd-run", "--user", "--scope" };
-        if (cmd.restart_on_death)
-        {
-            result.push_back("--property");
-            result.push_back("Restart=on-failure");
-        }
-
         auto split_command = miral::ExternalClientLauncher::split_command(cmd.command);
         split_command[0] = expand_tilde_getenv(split_command[0]);
         for (auto const& part : split_command)

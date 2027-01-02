@@ -834,14 +834,14 @@ void read_startup_apps(YAML::Node const& startup_apps, ParsingContext& context)
         bool no_startup_id = false;
         if (node["no_startup_id"])
         {
-            if (!try_parse_value(node, "no_startup_id", in_systemd_scope, context))
+            if (!try_parse_value(node, "no_startup_id", no_startup_id, context))
                 continue;
         }
 
         bool should_halt_compositor_on_death = false;
         if (node["should_halt_compositor_on_death"])
         {
-            if (!try_parse_value(node, "should_halt_compositor_on_death", in_systemd_scope, context))
+            if (!try_parse_value(node, "should_halt_compositor_on_death", should_halt_compositor_on_death, context))
                 continue;
         }
 

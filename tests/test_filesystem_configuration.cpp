@@ -567,6 +567,30 @@ TEST_F(FilesystemConfigurationTest, ValidStartupAppsAreParsed)
     EXPECT_EQ(config.get_startup_apps()[0].restart_on_death, true);
 }
 
+TEST_F(FilesystemConfigurationTest, StartupAppOptionsAreParsedIndependently)
+{
+    YAML::Node node;
+    for (auto const* option : { "restart_on_death", "no_startup_id", "should_halt_compositor_on_death", "in_systemd_scope" })
+    {
+        YAML::Node startup_app;
+        startup_app["command"] = option;
+        startup_app[option] = true;
+        node["startup_apps"].push_back(startup_app);
+    }
+    write_yaml_node(node);
+
+    FilesystemConfiguration config(registrar, path, true);
+    auto const& apps = config.get_startup_apps();
+    ASSERT_EQ(apps.size(), 4);
+    for (auto const& app : apps)
+    {
+        EXPECT_EQ(app.restart_on_death, app.command == "restart_on_death") << app.command;
+        EXPECT_EQ(app.no_startup_id, app.command == "no_startup_id") << app.command;
+        EXPECT_EQ(app.should_halt_compositor_on_death, app.command == "should_halt_compositor_on_death") << app.command;
+        EXPECT_EQ(app.in_systemd_scope, app.command == "in_systemd_scope") << app.command;
+    }
+}
+
 TEST_F(FilesystemConfigurationTest, StartupAppsInSnapIncludeUnsnapCommand)
 {
     setenv("SNAP", "test", 1);
