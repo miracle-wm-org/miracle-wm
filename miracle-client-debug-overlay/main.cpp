@@ -15,7 +15,7 @@ You should have received a copy of the GNU General Public License
 along with this program.  If not, see <http://www.gnu.org/licenses/>.
 **/
 
-// miracle-wm-debug-overlay
+// miracle-client-debug-overlay
 //
 // A GTK4 + gtk4-layer-shell client that draws live debugging information on top
 // of every window: each window's logical geometry and clip area, the window
@@ -479,7 +479,7 @@ MonitorOverlay* create_overlay(GtkApplication* app, GdkMonitor* monitor)
     gtk_layer_init_for_window(o->window);
     gtk_layer_set_monitor(o->window, monitor);
     gtk_layer_set_layer(o->window, GTK_LAYER_SHELL_LAYER_OVERLAY);
-    gtk_layer_set_namespace(o->window, "miracle-wm-debug-overlay");
+    gtk_layer_set_namespace(o->window, "miracle-client-debug-overlay");
     gtk_layer_set_anchor(o->window, GTK_LAYER_SHELL_EDGE_TOP, TRUE);
     gtk_layer_set_anchor(o->window, GTK_LAYER_SHELL_EDGE_BOTTOM, TRUE);
     gtk_layer_set_anchor(o->window, GTK_LAYER_SHELL_EDGE_LEFT, TRUE);

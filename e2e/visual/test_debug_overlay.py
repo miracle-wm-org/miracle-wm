@@ -19,7 +19,7 @@ def test_debug_overlay_renders(server):
 
     before = Image.open(server.screenshot("debug_overlay_before")).convert("RGB")
 
-    # Toggle the debug overlay on. This launches miracle-wm-debug-overlay, which
+    # Toggle the debug overlay on. This launches miracle-client-debug-overlay, which
     # draws window geometry, the cursor and a HUD on top of everything.
     replies = conn.command("debug")
     assert all(r.success for r in replies), "'debug' command was not accepted"

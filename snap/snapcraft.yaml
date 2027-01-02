@@ -38,8 +38,8 @@ apps:
     command: usr/bin/miraclemsg
     environment: *_environment
 
-  miracle-wm-basic-error-reporter:
-    command: usr/bin/miracle-wm-basic-error-reporter
+  miracle-client-error-reporter:
+    command: usr/bin/miracle-client-error-reporter
     environment: *_environment
 
 parts:
@@ -97,7 +97,7 @@ parts:
       - libboost-filesystem-dev
       - libboost-system-dev
       - libwasmedge-dev
-      # miracle-wm-basic-error-reporter (GTK4 client)
+      # miracle-client-error-reporter (GTK4 client)
       - libgtk-4-dev
       - libgtk4-layer-shell-dev
       - gettext
@@ -112,7 +112,7 @@ parts:
       - libgl1-mesa-dri
       - libdrm-nouveau2
       - libwasmedge0
-      # miracle-wm-basic-error-reporter (GTK4 client) runtime
+      # miracle-client-error-reporter (GTK4 client) runtime
       - libgtk-4-1
       - libgtk4-layer-shell0
       - libjson-c5

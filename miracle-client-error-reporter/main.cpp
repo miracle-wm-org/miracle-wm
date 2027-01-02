@@ -15,7 +15,7 @@ You should have received a copy of the GNU General Public License
 along with this program.  If not, see <http://www.gnu.org/licenses/>.
 **/
 
-// miracle-wm-basic-error-reporter
+// miracle-client-error-reporter
 //
 // A small GTK4 + gtk4-layer-shell client that subscribes to the miracle-wm
 // `config_errors` IPC event and displays configuration errors fullscreen. The
@@ -196,7 +196,7 @@ void activate(GtkApplication* app, gpointer user_data)
 
     gtk_layer_init_for_window(state->window);
     gtk_layer_set_layer(state->window, GTK_LAYER_SHELL_LAYER_OVERLAY);
-    gtk_layer_set_namespace(state->window, "miracle-wm-error-reporter");
+    gtk_layer_set_namespace(state->window, "miracle-client-error-reporter");
     gtk_layer_set_anchor(state->window, GTK_LAYER_SHELL_EDGE_TOP, TRUE);
     gtk_layer_set_anchor(state->window, GTK_LAYER_SHELL_EDGE_BOTTOM, TRUE);
     gtk_layer_set_anchor(state->window, GTK_LAYER_SHELL_EDGE_LEFT, TRUE);

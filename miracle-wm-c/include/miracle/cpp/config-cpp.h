@@ -226,14 +226,14 @@ struct PluginConfigData;
 struct MIRACLE_WM_CONFIG_API WmClientsConfig
 {
     /// Selects the client used to display configuration errors. Accepts:
-    ///   "default"  - use the bundled miracle-wm-basic-error-reporter
+    ///   "default"  - use the bundled miracle-client-error-reporter
     ///   "disabled" - do not launch any error reporter
     ///   <string>   - path or name of an executable to launch instead
     std::string error_reporter = "default";
 
     /// Selects the client used to draw the debug overlay (toggled with
     /// `miraclemsg debug`). Accepts:
-    ///   "default"  - use the bundled miracle-wm-debug-overlay
+    ///   "default"  - use the bundled miracle-client-debug-overlay
     ///   "disabled" - never launch a debug overlay
     ///   <string>   - path or name of an executable to launch instead
     std::string debug_overlay = "default";

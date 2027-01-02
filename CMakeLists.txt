@@ -61,8 +61,8 @@ endif()
 # Feature flags
 option(FEATURE_PLUGIN_SYSTEM "Enable the plugin system" ON)
 option(FEATURE_PARENT_CONTAINER_WALLPAPERS "Enable parent container wallpapers feature" OFF)
-option(BUILD_ERROR_REPORTER "Build the miracle-wm-basic-error-reporter GTK client" ON)
-option(BUILD_DEBUG_OVERLAY "Build the miracle-wm-debug-overlay GTK client" ON)
+option(BUILD_ERROR_REPORTER "Build the miracle-client-error-reporter GTK client" ON)
+option(BUILD_DEBUG_OVERLAY "Build the miracle-client-debug-overlay GTK client" ON)
 
 if(FEATURE_PLUGIN_SYSTEM)
   set(FEATURE_PLUGIN_SYSTEM 1)
@@ -407,9 +407,9 @@ set(CMAKE_CXX_FLAGS "${CMAKE_CXX_FLAGS} -w") # Disable warnings for miraclemsg, 
 add_subdirectory(miraclemsg/)
 
 if (BUILD_ERROR_REPORTER)
-  add_subdirectory(error-reporter/)
+  add_subdirectory(miracle-client-error-reporter/)
 endif()
 
 if (BUILD_DEBUG_OVERLAY)
-  add_subdirectory(debug-overlay/)
+  add_subdirectory(miracle-client-debug-overlay/)
 endif()

@@ -36,7 +36,7 @@ wm_clients:
 
     Accepts one of:
 
-    - `"default"` — use the bundled `miracle-wm-basic-error-reporter` client.
+    - `"default"` — use the bundled `miracle-client-error-reporter` client.
     - `"disabled"` — do not launch any error reporter. Errors are still written to the logs.
     - any other string — treated as the path or name of an executable to launch instead of
       the bundled reporter.
@@ -53,7 +53,7 @@ wm_clients:
 
     Accepts one of:
 
-    - `"default"` — use the bundled `miracle-wm-debug-overlay` client.
+    - `"default"` — use the bundled `miracle-client-debug-overlay` client.
     - `"disabled"` — never launch a debug overlay. `miraclemsg debug` becomes a no-op.
     - any other string — treated as the path or name of an executable to launch instead of
       the bundled overlay.
