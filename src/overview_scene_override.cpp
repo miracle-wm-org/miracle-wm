@@ -21,6 +21,7 @@ along with this program.  If not, see <http://www.gnu.org/licenses/>.
 #include "animator.h"
 #include "compositor_state.h"
 #include "config.h"
+#include "grid_layout.h"
 #include "occlusion_bypass.h"
 #include "output_manager.h"
 #include "overview_scene_override_delegate.h"
@@ -49,8 +50,7 @@ namespace
 /// events does not lag behind the wheel.
 constexpr float RETARGET_DURATION_SECONDS = 0.18f;
 
-/// How far the desktop background shrinks while the window strip is open.
-constexpr float BACKGROUND_SCALE = 0.75f;
+constexpr grid_layout::Options GRID_OPTIONS {};
 
 carousel_layout::Placement placement_of(geom::Rectangle const& rectangle)
 {
@@ -61,20 +61,6 @@ carousel_layout::Placement placement_of(geom::Rectangle const& rectangle)
         .height = static_cast<float>(rectangle.size.height.as_value()),
         .opacity = 1.f
     };
-}
-
-/// \p rectangle scaled about its own center, which is how the wallpaper shrinks
-/// behind the window strip.
-carousel_layout::Placement scaled_about_center(geom::Rectangle const& rectangle, float scale)
-{
-    auto placement = placement_of(rectangle);
-    auto const center_x = placement.x + placement.width / 2.f;
-    auto const center_y = placement.y + placement.height / 2.f;
-    placement.width *= scale;
-    placement.height *= scale;
-    placement.x = center_x - placement.width / 2.f;
-    placement.y = center_y - placement.height / 2.f;
-    return placement;
 }
 
 /// The vertical scroll in \p event, measured in whole steps.
@@ -253,11 +239,9 @@ std::unique_ptr<OverviewSceneOverride> OverviewSceneOverride::create(
     if (groups.empty())
         return nullptr;
 
-    // The focus order is already most-recently-used first, which is the order
-    // the window strip wants - the focused window lands at index 0 of its group
-    // and therefore starts front and center - and unlike
-    // [AbstractWorkspace::for_each_window] it does not filter out floating and
-    // plugin-managed windows.
+    // Unlike [AbstractWorkspace::for_each_window], the focus order does not
+    // filter out floating and plugin-managed windows. The grid is reordered by
+    // position once the entries exist.
     std::vector<Entry> entries;
     std::vector<ShellEntry> shell_entries;
     std::vector<size_t> next_index(groups.size(), 0);
@@ -265,8 +249,7 @@ std::unique_ptr<OverviewSceneOverride> OverviewSceneOverride::create(
     {
         auto const container = weak.lock();
 
-        bool const is_background = is_background_window(container, *window_controller);
-        if (is_background || is_panel_window(container, *window_controller))
+        if (is_background_window(container, *window_controller) || is_panel_window(container, *window_controller))
         {
             auto const output = container->get_output();
             if (!output)
@@ -285,8 +268,7 @@ std::unique_ptr<OverviewSceneOverride> OverviewSceneOverride::create(
             shell_entries.push_back(ShellEntry {
                 .window = window,
                 .real = geom::Rectangle { window.top_left(), window.size() },
-                .group = static_cast<size_t>(std::distance(groups.begin(), it)),
-                .is_background = is_background
+                .group = static_cast<size_t>(std::distance(groups.begin(), it))
             });
             continue;
         }
@@ -350,7 +332,11 @@ OverviewSceneOverride::OverviewSceneOverride(
     bypass { std::make_shared<OcclusionBypass>() },
     delegate { &delegate },
     animation_handle { animator->register_animateable() },
-    primary_modifier { config->get_input_event_modifier() }
+    primary_modifier { config->get_input_event_modifier() },
+    last_pointer {
+        static_cast<float>(compositor_state->cursor_position.x.as_value()),
+        static_cast<float>(compositor_state->cursor_position.y.as_value())
+    }
 {
     definition = config->get_animation_definition(AnimateableEvent::window_move);
     bool const usable = config->are_animations_enabled()
@@ -377,16 +363,23 @@ OverviewSceneOverride::OverviewSceneOverride(
         state->groups[group].exit_workspace = this->groups[group].active_workspace;
     }
 
+    // The overview opens with the focused window highlighted.
+    std::optional<miral::Window> focused;
+    if (auto const container = compositor_state->focused_container())
+        focused = container->window();
+
     for (auto& entry : entries)
     {
         // The intro slides each window in from wherever it really is.
         entry.from = entry.current = placement_of(entry.real);
         if (entry.window_index)
-            state->groups[entry.group].windows.count++;
+        {
+            state->groups[entry.group].window_count++;
+            if (focused == entry.window)
+                state->groups[entry.group].highlighted = entry.window_index;
+        }
 
-        auto const* key = surface_key(entry.window);
-        state->order.push_back(key);
-        state->entries.emplace(key, std::move(entry));
+        state->entries.emplace(surface_key(entry.window), std::move(entry));
     }
 
     for (auto& entry : shell_entries)
@@ -399,9 +392,12 @@ OverviewSceneOverride::OverviewSceneOverride(
     }
 
     for (size_t group = 0; group < this->groups.size(); ++group)
+    {
+        reindex(group);
         retarget(group);
+    }
 
-    // The window strip draws one desktop. Everything the other workspaces own -
+    // The window grid draws one desktop. Everything the other workspaces own -
     // their copies of the furniture, and the windows that live on them - starts
     // parked where the workspace strip will pick it up, invisible, rather than
     // flying out of the desktop and fading as it goes. The workspace strip fades
@@ -442,7 +438,7 @@ OverviewSceneOverride::~OverviewSceneOverride()
     animator->remove_by_animation_handle(animation_handle);
 }
 
-std::vector<mir::scene::Surface const*> OverviewSceneOverride::window_strip_keys(size_t group) const
+std::vector<mir::scene::Surface const*> OverviewSceneOverride::window_keys(size_t group) const
 {
     std::vector<mir::scene::Surface const*> keys;
     for (auto const& [key, entry] : state->entries)
@@ -458,26 +454,54 @@ std::vector<mir::scene::Surface const*> OverviewSceneOverride::window_strip_keys
     return keys;
 }
 
-std::optional<miral::Window> OverviewSceneOverride::centered_window(size_t group) const
+void OverviewSceneOverride::reindex(size_t group)
+{
+    auto const keys = window_keys(group);
+    std::vector<geom::Rectangle> reals;
+    reals.reserve(keys.size());
+    for (auto const* key : keys)
+        reals.push_back(state->entries.at(key).real);
+
+    auto const order = grid_layout::arrange(groups[group].bounds, reals, GRID_OPTIONS);
+    auto& highlighted = state->groups[group].highlighted;
+    std::optional<size_t> moved_highlight;
+    for (size_t i = 0; i < order.size(); ++i)
+    {
+        state->entries.at(keys[order[i]]).window_index = i;
+        if (highlighted == order[i])
+            moved_highlight = i;
+    }
+
+    highlighted = moved_highlight;
+}
+
+std::optional<miral::Window> OverviewSceneOverride::highlighted_window(size_t group) const
 {
     if (group >= state->groups.size())
         return std::nullopt;
 
-    auto const position = state->groups[group].windows.position;
+    auto const highlighted = state->groups[group].highlighted;
+    if (!highlighted)
+        return std::nullopt;
+
     for (auto const& [key, entry] : state->entries)
     {
-        if (entry.group == group && entry.window_index == position)
+        if (entry.group == group && entry.window_index == highlighted)
             return entry.window;
     }
 
     return std::nullopt;
 }
 
-OverviewSceneOverride::Strip& OverviewSceneOverride::current_strip(size_t group)
+std::optional<std::pair<size_t, size_t>> OverviewSceneOverride::window_at(float x, float y) const
 {
-    return state->level == Level::workspaces
-        ? state->groups[group].workspaces
-        : state->groups[group].windows;
+    for (auto const& [key, entry] : state->entries)
+    {
+        if (entry.window_index && carousel_layout::contains(entry.slot, x, y))
+            return std::pair { entry.group, *entry.window_index };
+    }
+
+    return std::nullopt;
 }
 
 std::vector<carousel_layout::Placement> OverviewSceneOverride::tiles_of(size_t group) const
@@ -505,7 +529,7 @@ void OverviewSceneOverride::retarget(size_t group)
     auto const tiles = tiles_of(group);
 
     // The tiles are needed at both levels: the workspace strip lays windows into
-    // them, and the window strip parks the windows of the other workspaces in
+    // them, and the window grid parks the windows of the other workspaces in
     // them at zero opacity, so that changing level is a plain fade.
     bool const showing_workspaces = state->level == Level::workspaces;
     for (auto& [key, entry] : state->entries)
@@ -523,16 +547,22 @@ void OverviewSceneOverride::retarget(size_t group)
 
     if (!showing_workspaces)
     {
-        auto const keys = window_strip_keys(group);
+        auto const keys = window_keys(group);
         std::vector<geom::Rectangle> reals;
         reals.reserve(keys.size());
         for (auto const* key : keys)
             reals.push_back(state->entries.at(key).real);
 
-        auto const slots = carousel_layout::compute(
-            info.bounds, reals, static_cast<float>(state->groups[group].windows.position));
+        // The highlighted window fills its slot, and the rest sit shrunk inside
+        // theirs, so growing one never runs it into its neighbours.
+        auto const slots = grid_layout::compute(info.bounds, reals, GRID_OPTIONS);
+        auto const highlighted = state->groups[group].highlighted;
         for (size_t i = 0; i < keys.size(); ++i)
-            state->entries.at(keys[i]).target = slots[i];
+        {
+            auto& entry = state->entries.at(keys[i]);
+            entry.slot = slots[i];
+            entry.target = highlighted == i ? slots[i] : grid_layout::rest(slots[i], GRID_OPTIONS);
+        }
     }
 
     for (auto& [key, entry] : state->shell_entries)
@@ -550,9 +580,8 @@ void OverviewSceneOverride::retarget(size_t group)
                 continue;
             }
 
-            // On the window strip there is only one desktop, so only the active
-            // workspace's copy is drawn: the wallpaper shrinks behind the strip
-            // and the panel stays exactly where it really is.
+            // Behind the window grid there is only one desktop, so only the
+            // active workspace's copy is drawn, exactly where it really is.
             if (i != info.active_workspace)
             {
                 auto placement = carousel_layout::fit(info.source, tiles[i], entry.real);
@@ -561,17 +590,43 @@ void OverviewSceneOverride::retarget(size_t group)
                 continue;
             }
 
-            entry.target.push_back(entry.is_background
-                    ? scaled_about_center(entry.real, BACKGROUND_SCALE)
-                    : placement_of(entry.real));
+            entry.target.push_back(placement_of(entry.real));
         }
     }
 }
 
-bool OverviewSceneOverride::advance(size_t group, int delta)
+bool OverviewSceneOverride::advance(size_t group, int delta, bool by_row)
 {
-    auto& strip = current_strip(group);
-    if (strip.count == 0)
+    if (state->level == Level::windows)
+    {
+        auto& info = state->groups[group];
+        if (info.window_count == 0 || delta == 0)
+            return false;
+
+        auto const count = static_cast<long>(info.window_count);
+        auto const start = info.highlighted
+            ? static_cast<long>(*info.highlighted)
+            : (delta > 0 ? -1L : 0L);
+        auto next = static_cast<size_t>(((start + delta) % count + count) % count);
+        if (by_row && info.highlighted)
+        {
+            std::vector<carousel_layout::Placement> slots;
+            for (auto const* key : window_keys(group))
+                slots.push_back(state->entries.at(key).slot);
+
+            next = grid_layout::vertical_neighbour(slots, *info.highlighted, delta);
+        }
+
+        if (info.highlighted == next)
+            return false;
+
+        info.highlighted = next;
+        retarget(group);
+        return true;
+    }
+
+    auto& strip = state->groups[group].workspaces;
+    if (strip.count == 0 || by_row)
         return false;
 
     // The strip has ends: running off either one simply stops there.
@@ -585,14 +640,33 @@ bool OverviewSceneOverride::advance(size_t group, int delta)
     return true;
 }
 
-void OverviewSceneOverride::step(int delta)
+bool OverviewSceneOverride::hover(std::optional<std::pair<size_t, size_t>> const& hit)
+{
+    bool changed = false;
+    for (size_t group = 0; group < state->groups.size(); ++group)
+    {
+        auto const wanted = hit && hit->first == group
+            ? std::optional<size_t>(hit->second)
+            : std::nullopt;
+        if (state->groups[group].highlighted == wanted)
+            continue;
+
+        state->groups[group].highlighted = wanted;
+        retarget(group);
+        changed = true;
+    }
+
+    return changed;
+}
+
+void OverviewSceneOverride::step(int delta, bool by_row)
 {
     {
         std::lock_guard lock(state->mutex);
         if (state->phase == Phase::outro || state->phase == Phase::done)
             return;
 
-        if (!advance(state->active_group, delta))
+        if (!advance(state->active_group, delta, by_row))
             return;
     }
 
@@ -805,7 +879,6 @@ void OverviewSceneOverride::enter_workspaces()
                 auto placement = carousel_layout::fit(groups[group].source, tiles[group][workspace], real);
                 placement.opacity = 0.f;
 
-                state->order.push_back(key);
                 state->entries.emplace(key, Entry { .window = window, .real = real, .from = placement, .target = placement, .current = placement, .group = group, .workspace = workspace });
                 joined.push_back(window);
             }
@@ -853,7 +926,7 @@ void OverviewSceneOverride::bypass_occlusion(std::vector<miral::Window> const& w
 
 void OverviewSceneOverride::commit_and_exit()
 {
-    std::optional<miral::Window> centered;
+    std::optional<miral::Window> highlighted;
     size_t group = 0;
     {
         std::lock_guard lock(state->mutex);
@@ -861,19 +934,32 @@ void OverviewSceneOverride::commit_and_exit()
             return;
 
         group = state->active_group;
-        centered = centered_window(group);
+        highlighted = highlighted_window(group);
+    }
+
+    if (!highlighted)
+    {
+        dismiss();
+        return;
     }
 
     delegate->on_output_selected(groups[group].output_id);
+    window_controller->select_active_window(*highlighted);
+    begin_exit();
+}
 
-    if (centered)
-        window_controller->select_active_window(*centered);
-    else if (focus_before_reveal)
+void OverviewSceneOverride::dismiss()
+{
     {
-        // Nothing to hand the focus to, and the reveal may have handed it to a
-        // window that is about to go back into hiding.
-        window_controller->select_active_window(*focus_before_reveal);
+        std::lock_guard lock(state->mutex);
+        if (state->phase == Phase::outro || state->phase == Phase::done)
+            return;
     }
+
+    // The reveal may have handed the focus to a window that is about to go
+    // back into hiding.
+    if (focus_before_reveal)
+        window_controller->select_active_window(*focus_before_reveal);
 
     begin_exit();
 }
@@ -1000,23 +1086,33 @@ void OverviewSceneOverride::handle_keyboard_event(MirKeyboardEvent const* event)
 
     if (action == mir_keyboard_action_down && keysym == XKB_KEY_Escape)
     {
-        // Escape backs out one level, and out of the overview entirely from the
-        // window strip.
         if (showing_workspaces)
             return_to_windows();
+        else
+            dismiss();
+        return;
+    }
+
+    if (action == mir_keyboard_action_down && (keysym == XKB_KEY_Return || keysym == XKB_KEY_KP_Enter))
+    {
+        if (showing_workspaces)
+            commit_workspace_and_exit();
         else
             commit_and_exit();
         return;
     }
 
-    // The arrow keys walk the current strip along, exactly as the scroll wheel
-    // does. Repeats count, so holding an arrow down runs along the strip.
-    if ((action == mir_keyboard_action_down || action == mir_keyboard_action_repeat)
-        && (keysym == XKB_KEY_Left || keysym == XKB_KEY_Right))
+    // Repeats count, so holding an arrow down keeps walking.
+    if (action == mir_keyboard_action_down || action == mir_keyboard_action_repeat)
     {
-        primary_tap_latched = false;
-        step(keysym == XKB_KEY_Right ? 1 : -1);
-        return;
+        bool const horizontal = keysym == XKB_KEY_Left || keysym == XKB_KEY_Right;
+        bool const vertical = keysym == XKB_KEY_Up || keysym == XKB_KEY_Down;
+        if (horizontal || vertical)
+        {
+            primary_tap_latched = false;
+            step(keysym == XKB_KEY_Right || keysym == XKB_KEY_Down ? 1 : -1, vertical);
+            return;
+        }
     }
 
     // Tapping the primary action modifier again drops into the workspace strip,
@@ -1044,8 +1140,14 @@ void OverviewSceneOverride::handle_pointer_event(MirPointerEvent const* event)
     if (action == mir_pointer_action_button_down)
         primary_tap_latched = false;
 
+    // A scroll or a button arrives without the pointer having gone anywhere,
+    // and must not take the highlight back from the keyboard.
+    bool const moved = last_pointer != glm::vec2 { x, y };
+    last_pointer = { x, y };
+
     bool needs_animation = false;
     bool commit = false;
+    bool dismissed = false;
     bool showing_workspaces = false;
     {
         std::lock_guard lock(state->mutex);
@@ -1064,28 +1166,28 @@ void OverviewSceneOverride::handle_pointer_event(MirPointerEvent const* event)
             }
         }
 
-        if (vscroll != 0.f)
+        if (showing_workspaces)
         {
-            auto& strip = current_strip(state->active_group);
-            strip.scroll_accumulator += vscroll;
-            auto const steps = static_cast<int>(strip.scroll_accumulator);
-            if (steps != 0)
+            auto& strip = state->groups[state->active_group].workspaces;
+            if (vscroll != 0.f)
             {
-                strip.scroll_accumulator -= static_cast<float>(steps);
+                strip.scroll_accumulator += vscroll;
+                auto const steps = static_cast<int>(strip.scroll_accumulator);
+                if (steps != 0)
+                {
+                    strip.scroll_accumulator -= static_cast<float>(steps);
 
-                // A positive vertical scroll is a scroll down, which advances
-                // the strip to the next slot.
-                needs_animation |= advance(state->active_group, steps);
+                    // A positive vertical scroll is a scroll down, which advances
+                    // the strip to the next slot.
+                    needs_animation |= advance(state->active_group, steps);
+                }
             }
-        }
 
-        if (action == mir_pointer_action_button_down)
-        {
-            std::optional<size_t> hit_index;
-            if (showing_workspaces)
+            if (action == mir_pointer_action_button_down)
             {
                 // Workspace tiles are hit-tested rather than the windows in
                 // them, so that clicking anywhere on a workspace picks it.
+                std::optional<size_t> hit_index;
                 auto const tiles = tiles_of(state->active_group);
                 for (size_t i = 0; i < tiles.size(); ++i)
                 {
@@ -1095,38 +1197,45 @@ void OverviewSceneOverride::handle_pointer_event(MirPointerEvent const* event)
                         break;
                     }
                 }
-            }
-            else
-            {
-                for (auto const* key : state->order)
+
+                if (hit_index && *hit_index != strip.position)
                 {
-                    auto const it = state->entries.find(key);
-                    if (it == state->entries.end() || !it->second.window_index)
-                        continue;
-                    if (carousel_layout::contains(it->second.current, x, y))
-                    {
-                        state->active_group = it->second.group;
-                        hit_index = it->second.window_index;
-                        break;
-                    }
+                    // Something off to one side was picked: bring it front and
+                    // center rather than dismissing.
+                    strip.scroll_accumulator = 0.f;
+                    needs_animation |= advance(
+                        state->active_group, static_cast<int>(*hit_index) - static_cast<int>(strip.position));
+                }
+                else
+                {
+                    // What is centered, or empty space: take what is centered.
+                    commit = true;
                 }
             }
-
-            auto& strip = current_strip(state->active_group);
-            if (hit_index && *hit_index != strip.position)
-            {
-                // Something off to one side was picked: bring it front and
-                // center rather than dismissing.
-                strip.scroll_accumulator = 0.f;
-                needs_animation |= advance(
-                    state->active_group, static_cast<int>(*hit_index) - static_cast<int>(strip.position));
-            }
-            else
-            {
-                // What is centered, or empty space: take what is centered.
-                commit = true;
-            }
         }
+        else
+        {
+            auto const hit = window_at(x, y);
+            if (action == mir_pointer_action_button_down)
+            {
+                if (hit)
+                {
+                    state->active_group = hit->first;
+                    state->groups[hit->first].highlighted = hit->second;
+                    commit = true;
+                }
+                else
+                    dismissed = true;
+            }
+            else if (moved)
+                needs_animation |= hover(hit);
+        }
+    }
+
+    if (dismissed)
+    {
+        dismiss();
+        return;
     }
 
     if (commit)
@@ -1197,25 +1306,13 @@ void OverviewSceneOverride::handle_window_added(miral::Window const& window)
 
         auto const [group, workspace] = *location;
         bool const on_active_workspace = workspace == groups[group].active_workspace;
+        std::optional<size_t> new_index;
         if (on_active_workspace)
-        {
-            // The new window joins at the front of the window strip, which
-            // shifts every other window on that output along by one. Shifting
-            // the position by one too keeps whatever the user was looking at
-            // front and center.
-            for (auto& [k, e] : state->entries)
-            {
-                if (e.group == group && e.window_index)
-                    ++*e.window_index;
-            }
-
-            state->groups[group].windows.count++;
-            state->groups[group].windows.position++;
-        }
+            new_index = state->groups[group].window_count++;
 
         // A window on the active workspace slides in from where it really is. One
         // on any other workspace starts invisible in its own tile instead, so
-        // that the window strip never shows it and the workspace strip fades it
+        // that the window grid never shows it and the workspace strip fades it
         // in from the right place.
         auto placement = placement_of(real);
         if (!on_active_workspace)
@@ -1224,10 +1321,11 @@ void OverviewSceneOverride::handle_window_added(miral::Window const& window)
             placement.opacity = 0.f;
         }
 
-        state->entries.emplace(key, Entry { .window = window, .real = real, .from = placement, .target = placement, .current = placement, .group = group, .workspace = workspace, .window_index = on_active_workspace ? std::optional<size_t>(0) : std::nullopt });
-        state->order.insert(state->order.begin(), key);
+        state->entries.emplace(key, Entry { .window = window, .real = real, .from = placement, .target = placement, .current = placement, .group = group, .workspace = workspace, .window_index = new_index });
+        if (on_active_workspace)
+            reindex(group);
 
-        // Recompute the affected output's strips so the new window glides in and
+        // Recompute the affected output's layout so the new window glides in and
         // the existing windows shuffle around it. Other outputs keep their
         // targets; every entry still participates in the re-appended animation
         // so the whole scene stays coherent.
@@ -1309,28 +1407,29 @@ void OverviewSceneOverride::handle_window_closed(miral::Window const& window)
             group = it->second.group;
             auto const index = it->second.window_index;
             state->entries.erase(it);
-            std::erase(state->order, key);
 
             if (index)
             {
-                // Close the gap the window left behind, and keep the position
-                // pointing at a window that still exists.
+                // Close the gap the window left behind, and keep the highlight
+                // on the window it was on.
                 for (auto& [k, e] : state->entries)
                 {
                     if (e.group == group && e.window_index && *e.window_index > *index)
                         --*e.window_index;
                 }
 
-                auto& strip = state->groups[group].windows;
-                strip.count--;
-                if (strip.count == 0)
-                    strip.position = 0;
-                else if (strip.position > *index || strip.position >= strip.count)
-                    strip.position--;
+                auto& info = state->groups[group];
+                info.window_count--;
+                if (info.highlighted == *index)
+                    info.highlighted.reset();
+                else if (info.highlighted && *info.highlighted > *index)
+                    --*info.highlighted;
+
+                reindex(group);
             }
         }
 
-        // An empty window strip is a perfectly good overview - the workspace strip
+        // An empty window grid is a perfectly good overview - the workspace strip
         // is still there to be reached - so the same test that decides whether the
         // overview is worth opening decides whether it is worth keeping.
         empty = state->entries.empty() && state->shell_entries.empty();

@@ -20,6 +20,7 @@ along with this program.  If not, see <http://www.gnu.org/licenses/>.
 
 #include "animator.h"
 #include "compositor_state.h"
+#include "grid_layout.h"
 #include "leaf_container.h"
 #include "mock_command_controller.h"
 #include "mock_output.h"
@@ -58,6 +59,8 @@ geom::Rectangle const OUTPUT_AREA {
     { 0,    0    },
     { 1920, 1080 }
 };
+
+geom::Size const TOPLEVEL_SIZE { 400, 300 };
 
 /// Records what the overview asked the desktop to do.
 class RecordingDelegate : public OverviewSceneOverrideDelegate
@@ -157,6 +160,7 @@ public:
     miral::Window add_toplevel()
     {
         auto const window = make_window();
+        ON_CALL(*surfaces.back(), window_size()).WillByDefault(Return(TOPLEVEL_SIZE));
         auto leaf = std::make_shared<LeafContainer>(
             first_workspace,
             window_controller,
@@ -209,6 +213,72 @@ public:
     {
         return containers_by_surface.at(
             window.operator std::shared_ptr<mir::scene::Surface>().get());
+    }
+
+    /// The toplevels in the order the overview lays them out.
+    std::vector<miral::Window> grid_order()
+    {
+        std::vector<miral::Window> result;
+        for (auto const& weak : compositor_state->windows())
+        {
+            auto const container = weak.lock();
+            if (std::dynamic_pointer_cast<LeafContainer>(container))
+                result.push_back(container->window().value());
+        }
+        return result;
+    }
+
+    /// The middle of the grid slot at \p index, out of \p count toplevels.
+    geom::PointF slot_center(size_t index, size_t count)
+    {
+        std::vector<geom::Rectangle> const reals(count, geom::Rectangle { {}, TOPLEVEL_SIZE });
+        auto const slot = grid_layout::compute(OUTPUT_AREA, reals, grid_layout::Options {}).at(index);
+        return { slot.x + slot.width / 2.f, slot.y + slot.height / 2.f };
+    }
+
+    /// The scale that the overview currently draws \p window at.
+    float drawn_scale(OverviewSceneOverride& override_, miral::Window const& window)
+    {
+        std::vector<SceneOverridePlacement> out;
+        auto const surface = window.operator std::shared_ptr<mir::scene::Surface>();
+        override_.place(*surface, geom::Rectangle { {}, TOPLEVEL_SIZE }, out);
+        return out.at(0).transformation[0][0];
+    }
+
+    void send_pointer(OverviewSceneOverride& override_, MirPointerAction action, geom::PointF const& position)
+    {
+        auto const event = mir::events::make_pointer_event(
+            0,
+            std::chrono::nanoseconds { 0 },
+            mir_input_event_modifier_none,
+            action,
+            action == mir_pointer_action_button_down ? MirPointerButtons { mir_pointer_button_primary } : MirPointerButtons { 0 },
+            position,
+            {},
+            mir_pointer_axis_source_none,
+            {},
+            {});
+        override_.handle_pointer_event(
+            mir_input_event_get_pointer_event(mir_event_get_input_event(event.get())));
+    }
+
+    void press(OverviewSceneOverride& override_, xkb_keysym_t keysym)
+    {
+        auto const event = mir::events::make_key_event(
+            mir_input_event_type_key,
+            std::chrono::nanoseconds { 0 },
+            mir_keyboard_action_down,
+            keysym,
+            0,
+            mir_input_event_modifier_none);
+        override_.handle_keyboard_event(
+            mir_input_event_get_keyboard_event(mir_event_get_input_event(event.get())));
+    }
+
+    void finish_animations()
+    {
+        animator->tick(10.f);
+        animator->tick(10.f);
     }
 
 protected:
@@ -519,4 +589,240 @@ TEST_F(OverviewSceneOverrideTest, ExitingPutsEverythingBackIntoTheOcclusionCull)
 
     EXPECT_FALSE(container_of(toplevel)->occlusion_bypass());
     EXPECT_FALSE(container_of(background)->occlusion_bypass());
+}
+
+// ---- window grid ----
+
+namespace
+{
+float const REST_SCALE = 1.f / grid_layout::Options {}.hover_scale;
+geom::PointF const EMPTY_SPACE { 5.f, 5.f };
+}
+
+TEST_F(OverviewSceneOverrideTest, HoveringAWindowScalesItUpAndLeavingScalesItBackDown)
+{
+    add_toplevel();
+    add_toplevel();
+    add_toplevel();
+    auto const order = grid_order();
+
+    auto const override_ = create();
+    ASSERT_NE(nullptr, override_);
+
+    send_pointer(*override_, mir_pointer_action_motion, slot_center(1, 3));
+    finish_animations();
+    EXPECT_NEAR(REST_SCALE, drawn_scale(*override_, order[0]), 0.001f);
+    EXPECT_NEAR(1.f, drawn_scale(*override_, order[1]), 0.001f);
+    EXPECT_NEAR(REST_SCALE, drawn_scale(*override_, order[2]), 0.001f);
+
+    send_pointer(*override_, mir_pointer_action_motion, EMPTY_SPACE);
+    finish_animations();
+    EXPECT_NEAR(REST_SCALE, drawn_scale(*override_, order[1]), 0.001f);
+}
+
+TEST_F(OverviewSceneOverrideTest, ClickingAWindowFocusesItAndExits)
+{
+    add_toplevel();
+    add_toplevel();
+    add_toplevel();
+    auto const order = grid_order();
+
+    auto const override_ = create();
+    ASSERT_NE(nullptr, override_);
+
+    EXPECT_CALL(*window_controller, select_active_window(order[2]));
+    send_pointer(*override_, mir_pointer_action_button_down, slot_center(2, 3));
+
+    EXPECT_TRUE(delegate.exit_started);
+    EXPECT_EQ(1, delegate.selected_output);
+}
+
+TEST_F(OverviewSceneOverrideTest, ClickingEmptySpaceExitsWithoutChangingTheFocus)
+{
+    add_toplevel();
+    add_toplevel();
+
+    auto const override_ = create();
+    ASSERT_NE(nullptr, override_);
+
+    EXPECT_CALL(*window_controller, select_active_window(_)).Times(0);
+    send_pointer(*override_, mir_pointer_action_button_down, EMPTY_SPACE);
+
+    EXPECT_TRUE(delegate.exit_started);
+}
+
+TEST_F(OverviewSceneOverrideTest, EscapeExitsWithoutFocusingTheHoveredWindow)
+{
+    add_toplevel();
+    add_toplevel();
+
+    auto const override_ = create();
+    ASSERT_NE(nullptr, override_);
+
+    send_pointer(*override_, mir_pointer_action_motion, slot_center(1, 2));
+
+    EXPECT_CALL(*window_controller, select_active_window(_)).Times(0);
+    press(*override_, XKB_KEY_Escape);
+
+    EXPECT_TRUE(delegate.exit_started);
+}
+
+TEST_F(OverviewSceneOverrideTest, RightWalksTheHighlightAlongAndEnterTakesIt)
+{
+    add_toplevel();
+    add_toplevel();
+    add_toplevel();
+    auto const order = grid_order();
+
+    auto const override_ = create();
+    ASSERT_NE(nullptr, override_);
+
+    press(*override_, XKB_KEY_Right);
+    press(*override_, XKB_KEY_Right);
+    finish_animations();
+    EXPECT_NEAR(1.f, drawn_scale(*override_, order[1]), 0.001f);
+
+    EXPECT_CALL(*window_controller, select_active_window(order[1]));
+    press(*override_, XKB_KEY_Return);
+    EXPECT_TRUE(delegate.exit_started);
+}
+
+TEST_F(OverviewSceneOverrideTest, TheHighlightWrapsAroundBothEnds)
+{
+    add_toplevel();
+    add_toplevel();
+    add_toplevel();
+    auto const order = grid_order();
+
+    auto const override_ = create();
+    ASSERT_NE(nullptr, override_);
+
+    // Left with nothing highlighted starts from the far end.
+    press(*override_, XKB_KEY_Left);
+    finish_animations();
+    EXPECT_NEAR(1.f, drawn_scale(*override_, order[2]), 0.001f);
+
+    press(*override_, XKB_KEY_Right);
+    finish_animations();
+    EXPECT_NEAR(1.f, drawn_scale(*override_, order[0]), 0.001f);
+    EXPECT_NEAR(REST_SCALE, drawn_scale(*override_, order[2]), 0.001f);
+}
+
+TEST_F(OverviewSceneOverrideTest, AnArrowKeyTakesTheHighlightFromAPointerThatHasNotMoved)
+{
+    add_toplevel();
+    add_toplevel();
+    add_toplevel();
+    auto const order = grid_order();
+
+    auto const override_ = create();
+    ASSERT_NE(nullptr, override_);
+
+    send_pointer(*override_, mir_pointer_action_motion, slot_center(0, 3));
+    press(*override_, XKB_KEY_Right);
+
+    // Same position again: not a real move, so the keyboard keeps the highlight.
+    send_pointer(*override_, mir_pointer_action_motion, slot_center(0, 3));
+
+    EXPECT_CALL(*window_controller, select_active_window(order[1]));
+    press(*override_, XKB_KEY_Return);
+}
+
+TEST_F(OverviewSceneOverrideTest, EnterWithNothingHighlightedExitsWithoutChangingTheFocus)
+{
+    add_toplevel();
+
+    auto const override_ = create();
+    ASSERT_NE(nullptr, override_);
+
+    EXPECT_CALL(*window_controller, select_active_window(_)).Times(0);
+    press(*override_, XKB_KEY_Return);
+
+    EXPECT_TRUE(delegate.exit_started);
+}
+
+TEST_F(OverviewSceneOverrideTest, ClosingAWindowKeepsTheHighlightOnTheWindowItWasOn)
+{
+    add_toplevel();
+    add_toplevel();
+    add_toplevel();
+    auto const order = grid_order();
+
+    auto const override_ = create();
+    ASSERT_NE(nullptr, override_);
+
+    press(*override_, XKB_KEY_Left);
+    override_->handle_window_closed(order[0]);
+
+    EXPECT_CALL(*window_controller, select_active_window(order[2]));
+    press(*override_, XKB_KEY_Return);
+}
+
+TEST_F(OverviewSceneOverrideTest, ClosingTheHighlightedWindowClearsTheHighlight)
+{
+    add_toplevel();
+    add_toplevel();
+    auto const order = grid_order();
+
+    auto const override_ = create();
+    ASSERT_NE(nullptr, override_);
+
+    press(*override_, XKB_KEY_Right);
+    override_->handle_window_closed(order[0]);
+
+    EXPECT_CALL(*window_controller, select_active_window(_)).Times(0);
+    press(*override_, XKB_KEY_Return);
+}
+
+TEST_F(OverviewSceneOverrideTest, AWindowThatAppearsKeepsTheHighlightOnTheWindowItWasOn)
+{
+    add_toplevel();
+    add_toplevel();
+    auto const order = grid_order();
+
+    auto const override_ = create();
+    ASSERT_NE(nullptr, override_);
+
+    press(*override_, XKB_KEY_Right);
+    override_->handle_window_added(add_toplevel());
+
+    EXPECT_CALL(*window_controller, select_active_window(order[0]));
+    press(*override_, XKB_KEY_Return);
+}
+
+TEST_F(OverviewSceneOverrideTest, DownMovesTheHighlightToTheRowBelow)
+{
+    // Eight of these land as two rows of four.
+    for (int i = 0; i < 8; ++i)
+        add_toplevel();
+    auto const order = grid_order();
+
+    auto const override_ = create();
+    ASSERT_NE(nullptr, override_);
+
+    press(*override_, XKB_KEY_Right);
+    press(*override_, XKB_KEY_Right);
+    press(*override_, XKB_KEY_Down);
+
+    EXPECT_CALL(*window_controller, select_active_window(order[5]));
+    press(*override_, XKB_KEY_Return);
+}
+
+TEST_F(OverviewSceneOverrideTest, TheFocusedWindowStartsOutHighlighted)
+{
+    add_toplevel();
+    auto const focused = add_toplevel();
+    add_toplevel();
+    compositor_state->focus_container(container_of(focused));
+
+    auto const override_ = create();
+    ASSERT_NE(nullptr, override_);
+    override_->start();
+    finish_animations();
+
+    for (auto const& window : grid_order())
+        EXPECT_NEAR(window == focused ? 1.f : REST_SCALE, drawn_scale(*override_, window), 0.001f);
+
+    EXPECT_CALL(*window_controller, select_active_window(focused));
+    press(*override_, XKB_KEY_Return);
 }
