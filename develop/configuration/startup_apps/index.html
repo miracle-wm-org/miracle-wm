@@ -3256,7 +3256,9 @@
 <dd>
 <p><strong>type:</strong> Boolean<br />
 <strong>Default:</strong> <code>false</code></p>
-<p>If <code>true</code>, the application will be started with <code>systemd-run --user --property Restart=on-failure &lt;COMMAND&gt;</code>.</p>
+<p>If <code>true</code>, the application will be started with <code>systemd-run --user --scope &lt;COMMAND&gt;</code>.</p>
+<p>If no systemd user session is available, the application is launched without systemd
+and a warning is logged.</p>
 </dd>
 </dl>
 <h2 id="default">Default<a class="headerlink" href="#default" title="Permanent link">&para;</a></h2>
