@@ -40,6 +40,7 @@ set(SOURCES
     test_resize_math.cpp
     test_scene_override_manager.cpp
     test_carousel_layout.cpp
+    test_grid_layout.cpp
     test_overview_scene_override.cpp
     test_workspace_preview.cpp
     test_occlusion_bypass.cpp

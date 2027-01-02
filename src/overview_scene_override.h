@@ -22,6 +22,8 @@ along with this program.  If not, see <http://www.gnu.org/licenses/>.
 #include "carousel_layout.h"
 #include "scene_override.h"
 
+#include <glm/glm.hpp>
+
 #include <functional>
 #include <memory>
 #include <mir/geometry/rectangle.h>
@@ -78,22 +80,15 @@ bool is_panel_window(
     std::shared_ptr<WindowContainer> const& container,
     WindowController& window_controller);
 
-/// The overview scene: a pair of horizontal strips, one nested inside the other.
+/// The overview scene is a grid of windows with a strip of workspaces behind it.
 ///
 /// At [Level::windows] the windows of each output's active workspace are laid
-/// out side by side, with the focused one front and center at full opacity and
-/// its neighbours progressively smaller and dimmer as they run off both edges
-/// of the screen. Tapping the primary action modifier again drops into
-/// [Level::workspaces], where each of the output's workspaces is drawn as a
-/// miniature desktop - windows, panel and wallpaper and all - with the active
-/// one centered and the rest dimmed and cut off by the edges.
+/// out in rows around the middle of the output so that all of them fit on
+/// screen.
 ///
-/// Scrolling and the left/right arrow keys move whichever strip is showing, and
-/// clicking something off to one side brings it to the center. Clicking what is
-/// centered, or tapping the modifier, takes it: at [Level::windows] that focuses
-/// the window and dismisses the overview, and at [Level::workspaces] it switches
-/// to the workspace and dismisses the overview. Escape backs out one level, and
-/// out of the overview entirely from [Level::windows].
+/// Tapping the primary action modifier again drops into [Level::workspaces],
+/// where each of the output's workspaces is drawn as a miniature desktop with
+/// the active one centered.
 class OverviewSceneOverride : public SceneOverride
 {
 public:
@@ -116,11 +111,14 @@ public:
         carousel_layout::Placement target;
         /// What [place] currently serves; written by the animation tick.
         carousel_layout::Placement current;
+        /// The window's grid slot, which is what the pointer is hit-tested
+        /// against. Only meaningful when [window_index] is set.
+        carousel_layout::Placement slot;
         /// Index into the group list of the output this window rides on.
         size_t group = 0;
         /// Which of that output's workspaces the window lives on.
         size_t workspace = 0;
-        /// Position within the output's window strip, or nullopt for a window
+        /// Position within the output's window grid, or nullopt for a window
         /// that is not on the active workspace and therefore only ever appears
         /// as part of a workspace tile.
         std::optional<size_t> window_index = std::nullopt;
@@ -133,7 +131,6 @@ public:
         miral::Window window;
         mir::geometry::Rectangle real;
         size_t group = 0;
-        bool is_background = false;
         /// One placement per workspace of the group, at every level, so that the
         /// animation can always lerp element by element.
         std::vector<carousel_layout::Placement> from;
@@ -178,11 +175,13 @@ public:
         float scroll_accumulator = 0.f;
     };
 
-    /// One output's pair of strips. The two keep separate positions so that
-    /// backing out of the workspace strip lands on the window you left.
+    /// One output's window grid and workspace strip.
     struct Group
     {
-        Strip windows;
+        /// How many windows are in the grid.
+        size_t window_count = 0;
+        /// Index of the grid window that is currently scaled up, if any.
+        std::optional<size_t> highlighted;
         Strip workspaces;
         /// The workspace that the outro zooms up to fill the output. Normally
         /// the one that was active all along, but picking a workspace out of the
@@ -256,11 +255,9 @@ private:
         Phase phase = Phase::intro;
         Level level = Level::windows;
         float t = 0.f;
-        /// Hit-test order: most recently used first.
-        std::vector<mir::scene::Surface const*> order;
         std::unordered_map<mir::scene::Surface const*, Entry> entries;
         std::unordered_map<mir::scene::Surface const*, ShellEntry> shell_entries;
-        /// One pair of strips per output, indexed by [Entry::group].
+        /// One per output, indexed by [Entry::group].
         std::vector<Group> groups;
         /// The output that scrolling and dismissal act on.
         size_t active_group = 0;
@@ -290,38 +287,54 @@ private:
     /// The caller must hold `state->mutex`.
     [[nodiscard]] std::vector<carousel_layout::Placement> tiles_of(size_t group) const;
 
-    /// Moves the active output's current strip \p delta along, stopping at
-    /// either end, and animates it there.
-    void step(int delta);
+    /// Runs [advance] on the active output and animates the result.
+    void step(int delta, bool by_row = false);
 
-    /// Moves \p group's current strip \p delta along, clamped to the ends, and
-    /// retargets it if it actually moved.
+    /// At [Level::windows], moves \p group's highlight \p delta windows along,
+    /// or \p delta rows down when \p by_row is set, wrapping at the ends. At
+    /// [Level::workspaces], moves its strip \p delta along, stopping at the
+    /// ends; there are no rows to move by. Retargets the group if anything
+    /// changed.
     ///
     /// The caller must hold `state->mutex`, and must run [settle] afterwards
     /// when this returns true.
     ///
-    /// \returns whether the strip moved.
-    bool advance(size_t group, int delta);
+    /// \returns whether anything changed.
+    bool advance(size_t group, int delta, bool by_row = false);
 
-    /// The strip that the current level scrolls.
+    /// Highlights the grid window under the pointer and clears every other
+    /// highlight, retargeting the groups that changed.
+    ///
+    /// The caller must hold `state->mutex`, and must run [settle] afterwards
+    /// when this returns true.
+    ///
+    /// \returns whether anything changed.
+    bool hover(std::optional<std::pair<size_t, size_t>> const& hit);
+
+    /// The group and grid index of the window whose slot contains the point.
     ///
     /// The caller must hold `state->mutex`.
-    Strip& current_strip(size_t group);
+    [[nodiscard]] std::optional<std::pair<size_t, size_t>> window_at(float x, float y) const;
 
     /// Runs the short animation that settles the overview after it has been
     /// moved by a scroll, an arrow key, a click or a change of level.
     void settle();
 
-    /// The keys of \p group's window-strip entries, ordered by
-    /// [Entry::window_index].
+    /// Renumbers \p group's grid entries so that each window's slot is near
+    /// where the window really is, keeping the highlight on the same window.
     ///
-    /// The caller must hold `state->mutex`.
-    [[nodiscard]] std::vector<mir::scene::Surface const*> window_strip_keys(size_t group) const;
+    /// The caller must hold `state->mutex`, and must run [retarget] afterwards.
+    void reindex(size_t group);
 
-    /// The window that is front and center on \p group's window strip, if any.
+    /// The keys of \p group's grid entries, ordered by [Entry::window_index].
     ///
     /// The caller must hold `state->mutex`.
-    [[nodiscard]] std::optional<miral::Window> centered_window(size_t group) const;
+    [[nodiscard]] std::vector<mir::scene::Surface const*> window_keys(size_t group) const;
+
+    /// The highlighted window of \p group's grid, if any.
+    ///
+    /// The caller must hold `state->mutex`.
+    [[nodiscard]] std::optional<miral::Window> highlighted_window(size_t group) const;
 
     /// Drops into [Level::workspaces], revealing every workspace that is not
     /// currently in the scene. Runs on the window management thread.
@@ -339,9 +352,12 @@ private:
     /// Must run on the window management thread, and outside `state->mutex`.
     void bypass_occlusion(std::vector<miral::Window> const& windows);
 
-    /// Focuses whatever is front and center on the active output's window
-    /// strip, then exits.
+    /// Focuses the active output's highlighted window, then exits. With
+    /// nothing highlighted this is [dismiss].
     void commit_and_exit();
+
+    /// Exits without choosing anything, leaving the focus where it was.
+    void dismiss();
 
     /// Switches to whatever workspace is front and center on the active
     /// output's workspace strip, then exits.
@@ -382,6 +398,8 @@ private:
     AnimationDefinition definition;
     MirInputEventModifier primary_modifier;
     bool primary_tap_latched = false;
+    /// Where the pointer last was, so that only real motion moves the highlight.
+    glm::vec2 last_pointer;
     std::optional<miral::Window> focus_before_reveal;
     std::optional<uint32_t> selected_workspace;
 };

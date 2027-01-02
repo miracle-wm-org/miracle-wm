@@ -191,7 +191,7 @@ void WindowManagerToolsWindowController::select_active_window(miral::Window cons
         return;
     }
 
-    // The carousel focuses whatever is centered when it is dismissed, so
+    // The overview focuses whatever was picked when it is dismissed, so
     // [overview] selects just like [normal] does.
     if (state->mode() != WindowManagerMode::normal && state->mode() != WindowManagerMode::overview)
         return;
